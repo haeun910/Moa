@@ -909,6 +909,17 @@ try {
       await item('장보기').waitFor({ timeout: 3000 });
       await page.waitForTimeout(5600); // 삭제를 미뤄 두는 5초가 지나도
       if (writes.some(w => w.startsWith('DELETE'))) throw new Error(`되돌린 삭제가 서버로 나감: ${writes.filter(w => w.startsWith('DELETE')).join(' / ')}`);
+      // 지운 직후 다른 앱으로 넘어가면 기다리지 않고 바로 지우고, 눌러도 소용없는 되돌리기 알림은 같이 닫음
+      await swipe(item('장보기'), -160);
+      await page.getByRole('button', { name: '삭제', exact: true }).click();
+      await page.getByRole('button', { name: '되돌리기' }).waitFor({ timeout: 3000 });
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.visibilityState;
+      });
+      await wrote(w => w.startsWith('DELETE todos') && w.includes('0103'), '다른 앱으로 넘어갈 때의 삭제');
+      await page.getByRole('button', { name: '되돌리기' }).waitFor({ state: 'detached', timeout: 2000 });
       // 길게 누르면 여러 개 고르기: 누른 줄이 골라지고, 모두 골라 저장소로 보내기
       await swipe(item('책 읽기'), 0, { hold: 650 });
       await page.getByRole('heading', { name: '1개 선택' }).waitFor({ timeout: 3000 });

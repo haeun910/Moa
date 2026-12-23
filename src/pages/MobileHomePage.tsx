@@ -214,7 +214,7 @@ export default function MobileHomePage() {
         )}
 
         {/* ── 일정 ── */}
-        {(daySchedules.length > 0 || (isToday && upcoming && progress.total > 0)) && (
+        {(daySchedules.length > 0 || (isToday && upcoming)) && (
           <section aria-label="일정">
             <h2 className="m-section"><span>일정</span><span className="font-medium tabular-nums">{openSchedules.length}</span></h2>
             {openSchedules.length === 0 && (

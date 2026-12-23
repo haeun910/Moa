@@ -34,13 +34,16 @@ export function dismissToast(id: number) {
   emit();
 }
 
-export function showToast(message: string, kind: ToastKind = 'info', durationMs = 3500, action?: ToastAction) {
+// 띄운 알림의 id를 돌려줌 (dismissToast로 먼저 닫을 때 씀)
+export function showToast(message: string, kind: ToastKind = 'info', durationMs = 3500, action?: ToastAction): number {
   // 같은 문구가 이미 떠 있으면 또 쌓지 않음 (저장 실패가 연달아 나는 경우 등)
-  if (toasts.some(t => t.message === message)) return;
+  const shown = toasts.find(t => t.message === message);
+  if (shown) return shown.id;
   const id = nextId++;
   toasts = [...toasts.slice(-2), { id, kind, message, action }];
   emit();
   setTimeout(() => dismissToast(id), durationMs);
+  return id;
 }
 
 // 추가(create) 실패는 입력 창이 닫히지 않도록 호출한 쪽으로 다시 던지는데, 알림은 이미 띄웠으므로

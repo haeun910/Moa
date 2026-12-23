@@ -13,7 +13,7 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { cancelDelete, scheduleDelete, usePendingDeleteIds } from '../../lib/pendingDelete';
 import { shortDateLabel, todayKey, tomorrowKey } from '../../lib/timeLabel';
 import { timeRangeLabel } from '../../lib/timeRange';
-import { showToast } from '../../lib/toast';
+import { dismissToast, showToast } from '../../lib/toast';
 import type { Category, Todo } from '../../types';
 import MiniMonthPicker from './MiniMonthPicker';
 import MobileSheet from './MobileSheet';
@@ -114,9 +114,16 @@ export default function MobileTodoList({ todos: input, listDate, onEdit, onSelec
   }
 
   function softDelete(todo: Todo) {
-    scheduleDelete(todo.id, () => { void deleteTodo(todo.id); });
-    showToast(`'${short(todo.title)}'을(를) 삭제했어요`, 'info', 5000, {
-      label: '되돌리기', onClick: () => { cancelDelete(todo.id); },
+    // 다른 앱으로 넘어가면 5초를 기다리지 않고 바로 지우므로, 그때는 되돌리기 알림도 같이 닫음
+    // (남겨 두면 눌러도 아무 일이 없는 되돌리기 버튼이 됨)
+    let toastId: number | null = null;
+    scheduleDelete(todo.id, () => {
+      if (toastId !== null) dismissToast(toastId);
+      void deleteTodo(todo.id);
+    });
+    toastId = showToast(`'${short(todo.title)}'을(를) 삭제했어요`, 'info', 5000, {
+      label: '되돌리기',
+      onClick: () => { if (!cancelDelete(todo.id)) showToast('이미 삭제되어 되돌릴 수 없어요', 'info'); },
     });
   }
 
