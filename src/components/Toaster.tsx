@@ -59,7 +59,8 @@ export default function Toaster() {
           )}
         </div>
       )}
-      <div className="fixed left-0 right-0 bottom-[74px] z-[70] flex flex-col items-center gap-2 px-4 pointer-events-none" aria-live="polite">
+      {/* 폰·태블릿은 오른쪽 아래 + 버튼을 가리지 않게 그 위에 띄움 */}
+      <div className="fixed left-0 right-0 bottom-[calc(146px+env(safe-area-inset-bottom))] lg:bottom-[74px] z-[70] flex flex-col items-center gap-2 px-4 pointer-events-none" aria-live="polite">
         {toasts.map(t => {
           const { box, Icon } = STYLES[t.kind];
           return (
@@ -69,11 +70,11 @@ export default function Toaster() {
               <p className="flex-1 leading-snug break-keep">{t.message}</p>
               {t.action && (
                 <button onClick={() => { t.action?.onClick(); dismissToast(t.id); }}
-                  className="flex-shrink-0 -my-0.5 px-1.5 py-0.5 rounded font-semibold underline underline-offset-2">
+                  className="flex-shrink-0 -my-2 lg:-my-0.5 min-h-[40px] lg:min-h-0 px-2 lg:px-1.5 py-0.5 rounded font-semibold underline underline-offset-2">
                   {t.action.label}
                 </button>
               )}
-              <button onClick={() => dismissToast(t.id)} aria-label="닫기" className="flex-shrink-0 opacity-70 hover:opacity-100">
+              <button onClick={() => dismissToast(t.id)} aria-label="닫기" className="flex-shrink-0 -m-2 p-2 lg:m-0 lg:p-0 opacity-70 hover:opacity-100">
                 <X size={15} />
               </button>
             </div>

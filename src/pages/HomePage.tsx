@@ -36,6 +36,7 @@ import GoalModal from '../components/GoalModal';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import AchievementModal from '../components/AchievementModal';
 import NoticeModal from '../components/NoticeModal';
+import MobileHomePage from './MobileHomePage';
 import type { DDay, Note, ScheduleItem, Todo } from '../types';
 
 function greeting(hour: number): string {
@@ -248,6 +249,12 @@ function MemoSection() {
 // 새 홈: 창을 열자마자 오늘 하루가 한눈에 (오늘 할 일·일정·타임박스 + 요약 숫자).
 // 예전 홈(월 달력)은 "달력" 메뉴로 옮김
 export default function HomePage() {
+  // 폰·태블릿 세로 화면은 앱처럼 새로 짠 홈, 넓은 화면은 예전 홈 그대로
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  return isDesktop ? <DesktopHome /> : <MobileHomePage />;
+}
+
+function DesktopHome() {
   const {
     todos, schedules, ddays, timeblocks, monthlyGoals, notices, settings,
     toggleMonthlyGoal, setCurrentScreen, setSelectedDate,

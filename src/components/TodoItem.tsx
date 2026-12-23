@@ -79,7 +79,8 @@ export default function TodoItem({ todo, onEdit, actions, completeMovesToToday }
           onClick={handleCheckboxClick}
           aria-label={todo.skipped ? '안 하기 취소' : todo.completed ? '완료 취소' : '완료 처리'}
           title={todo.skipped ? '안 하기로 정리한 할 일이에요. 누르면 다시 할 일로 돌아와요' : undefined}
-          className={`flex-shrink-0 mt-px w-[18px] h-[18px] rounded-[6px] border-[1.5px] flex items-center justify-center transition-all duration-150 active:scale-90 ${
+          // 손가락으로 누르는 기기에서는 보이는 네모(18px)보다 눌리는 영역을 넓게 (44px)
+          className={`relative touch:after:absolute touch:after:-inset-[13px] touch:after:content-[''] flex-shrink-0 mt-px w-[18px] h-[18px] rounded-[6px] border-[1.5px] flex items-center justify-center transition-all duration-150 active:scale-90 ${
             todo.skipped
               ? 'bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600'
               : todo.completed
@@ -178,7 +179,7 @@ export default function TodoItem({ todo, onEdit, actions, completeMovesToToday }
           <button
             onClick={() => setConfirmDelete(true)}
             aria-label="삭제"
-            className={`flex-shrink-0 -my-1 w-7 h-7 rounded-md flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all duration-150 ${
+            className={`relative touch:after:absolute touch:after:-inset-2 touch:after:content-[''] flex-shrink-0 -my-1 w-7 h-7 rounded-md flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all duration-150 ${
               showDelete ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >

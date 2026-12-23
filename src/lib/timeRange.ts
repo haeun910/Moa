@@ -1,4 +1,4 @@
-import { DAY_MINUTES, DEFAULT_BLOCK_MINUTES, parseMinutes } from './timebox';
+import { DAY_MINUTES, DEFAULT_BLOCK_MINUTES, formatMinutes, parseMinutes } from './timebox';
 
 // 할 일·일정의 시작~끝 시간 (HH:MM). 끝 시간이 없거나 시작보다 이르면 시작부터 1시간으로 봄
 
@@ -23,4 +23,18 @@ export function isValidTimeRange(start: string | null | undefined, end: string |
 export function timeRangeLabel(start: string | null | undefined, end: string | null | undefined): string {
   if (!start) return '';
   return end && isValidTimeRange(start, end) ? `${start}~${end}` : start;
+}
+
+// 시작 시간을 바꿀 때: 끝 시간도 같은 길이만큼 같이 옮김 (다시 맞출 필요가 없게). 시작을 지우면 끝도 지움.
+// 옮긴 끝이 자정을 넘으면 끝은 비움
+export function shiftTimeRange(start: string, end: string, nextStart: string): [string, string] {
+  if (!nextStart) return ['', ''];
+  const oldStart = parseMinutes(start);
+  const oldEnd = parseMinutes(end);
+  const newStart = parseMinutes(nextStart);
+  if (oldStart !== null && oldEnd !== null && newStart !== null && oldEnd > oldStart) {
+    const shifted = newStart + (oldEnd - oldStart);
+    return [nextStart, shifted < DAY_MINUTES ? formatMinutes(shifted) : ''];
+  }
+  return [nextStart, end];
 }

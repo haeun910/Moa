@@ -1,5 +1,4 @@
-import { formatMinutes, parseMinutes } from '../lib/timebox';
-import { isValidTimeRange } from '../lib/timeRange';
+import { isValidTimeRange, shiftTimeRange } from '../lib/timeRange';
 
 // 시작 ~ 끝 시간 입력 (할 일·일정 공통). 끝 시간은 선택이고, 없으면 1시간짜리로 보여줌.
 // 시작을 바꾸면 끝도 같은 길이만큼 같이 옮겨서 다시 맞출 필요가 없게 함
@@ -10,15 +9,7 @@ export default function TimeRangeInput({ start, end, onChange, inputClassName }:
   inputClassName: string;
 }) {
   function changeStart(next: string) {
-    const oldStart = parseMinutes(start);
-    const oldEnd = parseMinutes(end);
-    const newStart = parseMinutes(next);
-    if (!next) return onChange('', '');
-    if (oldStart !== null && oldEnd !== null && newStart !== null && oldEnd > oldStart) {
-      const shifted = newStart + (oldEnd - oldStart);
-      return onChange(next, shifted < 24 * 60 ? formatMinutes(shifted) : '');
-    }
-    onChange(next, end);
+    onChange(...shiftTimeRange(start, end, next));
   }
 
   const invalid = !!end && !isValidTimeRange(start, end);
