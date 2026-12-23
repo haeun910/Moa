@@ -1,0 +1,66 @@
+// 뒤로 가기(안드로이드 뒤로 버튼, 아이폰 가장자리 밀기, 브라우저 뒤로)로 맨 위 팝업 하나를 닫기.
+//
+// 팝업이 하나라도 떠 있는 동안 방문 기록에 "문지기" 칸을 딱 하나 끼워 둠. 뒤로 가기를 누르면
+// 브라우저는 그 칸만 빠져나오고(앱은 그대로), 그때 맨 위 팝업을 닫음. 팝업이 더 남아 있으면 칸을 다시 끼움.
+// 팝업마다 칸을 하나씩 넣지 않는 이유: 한 팝업을 닫으면서 다른 팝업을 여는 순간(같은 틱)에
+// 기록을 빼고 넣는 순서가 브라우저마다 달라 어긋났고, 어긋나면 뒤로 가기가 앱 밖으로 나가 버림.
+// 그래서 기록은 틱이 끝난 뒤에 "팝업이 있나 없나"만 보고 한 번에 맞춤.
+type Close = () => void;
+
+const layers: Close[] = [];
+let guarded = false; // 문지기 칸이 들어가 있음
+let leaving = false; // 우리가 부른 history.back()이 끝나기를 기다리는 중
+let scheduled = false;
+let listening = false;
+
+function reconcile() {
+  scheduled = false;
+  if (leaving) return; // 끝나면(onPop) 다시 맞춤
+  const want = layers.length > 0;
+  if (want && !guarded) {
+    window.history.pushState({ ...(window.history.state ?? {}), moaLayer: true }, '');
+    guarded = true;
+  } else if (!want && guarded) {
+    // 화면의 버튼으로 다 닫았으면 문지기 칸을 치움
+    guarded = false;
+    leaving = true;
+    window.history.back();
+  }
+}
+
+function schedule() {
+  if (scheduled) return;
+  scheduled = true;
+  setTimeout(reconcile, 0);
+}
+
+function onPop() {
+  if (leaving) {
+    // 우리가 문지기 칸을 치운 것. 그 사이 새 팝업이 열렸으면 다시 끼움
+    leaving = false;
+    schedule();
+    return;
+  }
+  if (!guarded) return; // 팝업과 상관없는 이동
+  guarded = false;
+  const close = layers.pop();
+  close?.();
+  schedule();
+}
+
+// 팝업이 열릴 때 부르고, 돌려받은 함수는 팝업이 닫힐 때 부름
+export function pushBackLayer(close: Close): () => void {
+  if (typeof window === 'undefined') return () => {};
+  if (!listening) {
+    window.addEventListener('popstate', onPop);
+    listening = true;
+  }
+  layers.push(close);
+  schedule();
+  return () => {
+    const i = layers.lastIndexOf(close);
+    if (i < 0) return; // 뒤로 가기로 이미 닫힌 팝업
+    layers.splice(i, 1);
+    schedule();
+  };
+}

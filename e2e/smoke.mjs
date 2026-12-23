@@ -337,39 +337,55 @@ try {
     await context.close();
   }
 
-  // 7) 폰: 하단 메뉴 4칸, 날짜를 누르면 팝업, 일정 완료 체크 저장, 글자 크기 '크게'가 앱 전체에 적용
+  // 7) 폰: 하단 메뉴 4칸, 앱처럼 짠 홈(이번 주 띠·D-Day 칩·납작한 목록), 달력 머리글과 날짜 시트, 뒤로 가기로 시트 닫기, 글자 크기 '크게'
   {
     const { context, page, errors, seen } = await loggedInContext({ settings: { calendar_text_size: 'large' }, viewport: { width: 390, height: 844 } });
     await page.goto(BASE);
     try {
-      await page.getByRole('heading', { name: '오늘 할 일' }).waitFor({ timeout: 15000 });
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+      const todayLabel = `${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`;
+      await page.getByRole('heading', { level: 1, name: new RegExp(`^${todayLabel}`) }).waitFor({ timeout: 15000 });
       const fs = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fs').trim());
       if (fs !== '1.15') throw new Error(`글자 크기 배율이 1.15가 아님: ${fs}`);
       const bottomNav = page.locator('nav[aria-label="주요 메뉴"]').last();
       const labels = (await bottomNav.getByRole('button').allTextContents()).map(t => t.trim());
       if (labels.join(',') !== '홈,달력,메모,설정') throw new Error(`하단 메뉴: ${labels.join(',')}`);
-      // 폰은 핵심만: 홈에 통계 칸·타임박스·메모 카드가 없고, 오늘 일정이 오늘 할 일보다 위, 이번 달 목표는 D-Day 아래에 보임
-      for (const gone of ['오늘 요약']) if (await page.getByLabel(gone).isVisible()) throw new Error(`폰 홈에 ${gone}이 보임`);
-      for (const gone of ['오늘 타임박스', '성취 리포트']) if (await page.getByText(gone, { exact: true }).first().isVisible().catch(() => false)) throw new Error(`폰 홈에 ${gone}이 보임`);
-      const schedTop = (await page.getByRole('heading', { name: '오늘 일정' }).boundingBox())?.y ?? 0;
-      const todoTop = (await page.getByRole('heading', { name: '오늘 할 일' }).boundingBox())?.y ?? 0;
+      // 폰 홈은 핵심만: 통계 칸·타임박스·메모 카드가 없고, 인사말 대신 날짜 한 줄 + 진행 상황
+      for (const gone of ['오늘 타임박스', '성취 리포트', '오늘 할 일']) if (await page.getByText(gone, { exact: true }).first().isVisible().catch(() => false)) throw new Error(`폰 홈에 ${gone}이 보임`);
+      await page.getByText('할 일 1개 중 0개 끝냈어요').waitFor({ timeout: 3000 });
+      // 이번 주 띠: 7칸, 오늘이 골라져 있고, 다른 날을 누르면 그날 목록으로 바뀜
+      const strip = page.getByRole('group', { name: /^날짜 고르기/ });
+      if (await strip.getByRole('button').count() !== 7) throw new Error('이번 주 띠가 7칸이 아님');
+      if (await strip.getByRole('button', { name: new RegExp(`^${todayLabel} `), pressed: true }).count() !== 1) throw new Error('이번 주 띠에서 오늘이 골라져 있지 않음');
+      // D-Day는 위쪽 칩으로, 일정이 할 일보다 위
+      await page.getByRole('group', { name: '다가오는 D-Day' }).getByRole('button', { name: /시험날/ }).waitFor({ timeout: 3000 });
+      const schedTop = (await page.locator('section[aria-label="일정"]').boundingBox())?.y ?? 0;
+      const todoTop = (await page.locator('section[aria-label="할 일"]').boundingBox())?.y ?? 0;
       if (!(schedTop > 0 && schedTop < todoTop)) throw new Error(`폰 홈 순서: 일정 ${schedTop}, 할 일 ${todoTop}`);
-      const goalTop = (await page.getByRole('heading', { name: /^\d+월 목표$/ }).boundingBox())?.y ?? 0;
-      const ddayTop = (await page.getByRole('heading', { name: '다가오는 D-Day' }).boundingBox())?.y ?? 0;
-      if (!(ddayTop > todoTop && goalTop > ddayTop)) throw new Error(`폰 홈 순서: 할 일 ${todoTop}, D-Day ${ddayTop}, 목표 ${goalTop}`);
-      // 달력 위 목표 칸이 없으므로 폰은 홈 목표 카드에서 바로 추가
-      await page.getByRole('button', { name: '이번 달 목표를 적어보세요' }).click();
+      // 누르는 곳은 44px 이상 (검색·저장소·완료 체크·+ 버튼)
+      for (const name of ['검색', '저장소', '추가', `할 일 ${TOTAL_TODOS} 자세히 보기`]) {
+        const box = await page.getByRole('button', { name, exact: true }).first().boundingBox();
+        if (!box || box.width < 44 || box.height < 44) throw new Error(`'${name}' 버튼이 44px보다 작음: ${JSON.stringify(box)}`);
+      }
+      const checkBox = await page.getByRole('button', { name: '완료 처리' }).first().boundingBox();
+      if (!checkBox || checkBox.width < 44 || checkBox.height < 44) throw new Error(`완료 체크가 44px보다 작음: ${JSON.stringify(checkBox)}`);
+      // 달력 위 목표 칸이 없으므로 폰은 홈에서 바로 추가. 뜬 창은 뒤로 가기로 닫히고 앱은 그대로
+      await page.getByRole('button', { name: '이번 달 목표 추가' }).click();
       await page.getByPlaceholder('이번 달 목표를 입력하세요').waitFor({ timeout: 3000 });
-      await page.keyboard.press('Escape');
+      await page.goBack();
       await page.getByPlaceholder('이번 달 목표를 입력하세요').waitFor({ state: 'detached', timeout: 3000 });
-      await page.locator('section', { has: page.getByRole('heading', { name: '다가오는 D-Day' }) }).getByRole('button', { name: '추가' }).click();
-      await page.getByRole('heading', { name: 'D-Day 추가' }).waitFor({ timeout: 3000 });
+      await page.getByRole('button', { name: 'D-Day 추가' }).click();
+      const quick = page.getByRole('dialog', { name: '빠른 추가' });
+      await quick.getByRole('tab', { name: 'D-Day', selected: true }).waitFor({ timeout: 3000 });
       await page.keyboard.press('Escape');
-      await page.getByRole('heading', { name: 'D-Day 추가' }).waitFor({ state: 'detached', timeout: 3000 });
+      await quick.waitFor({ state: 'detached', timeout: 3000 });
+      if (!page.url().startsWith(BASE)) throw new Error(`뒤로 가기·Esc 뒤 주소: ${page.url()}`);
       await bottomNav.getByRole('button', { name: '달력' }).click();
-      // 폰 달력: 위쪽 요약 카드 없음, 칸 글자 10px(크게 설정이면 ×1.15), 아래로 내려도 요일 줄이 화면 맨 위에 붙어 있음
+      // 폰 달력: 큰 제목 한 줄, 위쪽 요약 카드 없음, 밀린 할 일이 없으면 느낌표도 없음, 아래로 내려도 요일 줄이 화면 맨 위에 붙어 있음
       await page.getByRole('button', { name: /월 \d+일/ }).first().waitFor({ timeout: 5000 });
+      await page.getByRole('heading', { level: 1, name: `${Number(today.slice(5, 7))}월` }).waitFor({ timeout: 3000 });
       if (await page.getByLabel('이번 달 요약').count()) throw new Error('폰 달력에 이번 달 요약 카드가 남아 있음');
+      if (await page.getByRole('button', { name: '밀린 할 일' }).count()) throw new Error('밀린 할 일이 없는데 느낌표가 보임');
       await page.setViewportSize({ width: 390, height: 480 }); // 테스트 할 일이 적어서 화면을 낮춰 달력이 넘치게 함
       await page.mouse.move(200, 300);
       await page.mouse.wheel(0, 900);
@@ -380,19 +396,34 @@ try {
       await page.mouse.wheel(0, -2000);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(200);
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
-      await page.getByRole('button', { name: new RegExp(`^${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`) }).first().click();
-      const sheet = page.getByRole('dialog');
-      await sheet.getByRole('button', { name: '일정', exact: false }).first().waitFor({ timeout: 5000 }); // 팝업 안 "+ 일정"
+      // 보기 바꾸기: 주 목록으로 갔다가 월 달력으로
+      await page.getByRole('button', { name: '보기 바꾸기' }).click();
+      const viewMenu = page.getByRole('dialog', { name: '보기 바꾸기' });
+      await viewMenu.getByRole('button', { name: '주 목록' }).click();
+      await page.getByLabel('이번 주 목록').waitFor({ timeout: 3000 });
+      await page.getByRole('button', { name: '보기 바꾸기' }).click();
+      await viewMenu.getByRole('button', { name: '월 달력' }).click();
+      await page.getByRole('button', { name: new RegExp(`^${todayLabel}`) }).first().click();
+      const sheet = page.getByRole('dialog', { name: new RegExp(`^${todayLabel} 할 일과 일정`) });
       await sheet.getByText('치과 예약').waitFor({ timeout: 5000 });
+      await sheet.getByText(`할 일 ${TOTAL_TODOS}`, { exact: true }).waitFor({ timeout: 5000 });
       await sheet.getByRole('button', { name: '일정 완료', exact: true }).first().click();
       for (let i = 0; i < 20 && seen.scheduleUpdates.length === 0; i++) await page.waitForTimeout(100);
       if (!seen.scheduleUpdates.some(w => w.includes('"completed":true'))) throw new Error(`일정 완료가 저장되지 않음: ${seen.scheduleUpdates.join(' / ')}`);
       await sheet.getByRole('button', { name: '일정 완료 취소' }).first().waitFor({ timeout: 5000 });
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/calendar-day-sheet-mobile.png` });
-      console.log('✅ 폰: 하단 메뉴 4칸, 홈·달력은 핵심만(통계·요약 카드 없음, 일정이 할 일 위, 목표·D-Day는 홈에서 추가), 스크롤해도 요일 줄 고정, 날짜를 누르면 팝업이 뜨고 일정 완료 체크가 저장됨, 글자 크기 크게 적용');
+      // 날짜 시트의 추가 칸은 그 날짜로 빠른 추가를 엶. 뒤로 가기 한 번에 빠른 추가만, 한 번 더 누르면 날짜 시트가 닫힘
+      await sheet.getByRole('button', { name: `${todayLabel}에 추가` }).first().click();
+      await quick.getByRole('button', { name: '오늘', pressed: true }).waitFor({ timeout: 3000 });
+      await page.goBack();
+      await quick.waitFor({ state: 'detached', timeout: 3000 });
+      if (!await sheet.isVisible()) throw new Error('뒤로 가기 한 번에 날짜 시트까지 닫힘');
+      await page.goBack();
+      await sheet.waitFor({ state: 'detached', timeout: 3000 });
+      if (!page.url().startsWith(BASE)) throw new Error(`뒤로 가기 뒤 주소: ${page.url()}`);
+      console.log('✅ 폰: 하단 메뉴 4칸, 새 홈(이번 주 띠·D-Day 칩·일정이 할 일 위·44px 버튼), 달력 큰 제목·보기 바꾸기·요일 줄 고정, 날짜 시트에서 일정 완료 저장, 뒤로 가기는 맨 위 창만 닫음, 글자 크기 크게 적용');
     } catch (e) {
-      fail(`폰 달력 팝업·일정 완료·글자 크기 (${e.message})`);
+      fail(`폰 홈·달력·날짜 시트·뒤로 가기 (${e.message})`);
     }
     if (errors.length) fail(`폰 화면에서 오류: ${errors.join(' / ')}`);
     await context.close();
@@ -786,6 +817,122 @@ try {
       fail(`프로젝트 로드맵 (${e.message})`);
     }
     if (errors.length) fail(`프로젝트 로드맵 화면에서 오류: ${errors.join(' / ')}`);
+    await context.close();
+  }
+
+
+  // 17) 폰: 빠른 추가(할 일·일정), 밀어서 완료·내일로·되돌리기·삭제, 길게 눌러 여러 개 고르기, 달력 느낌표는 개수 없이
+  {
+    const { context, page, errors } = await loggedInContext({ viewport: { width: 390, height: 844 } });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+    const shift = (days) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+    const row = (i, title, date) => ({
+      id: `00000000-0000-4000-8000-00000000010${i}`, user_id: USER_ID, title, completed: false, category_id: 'cat-1', subcategory_id: null,
+      date, due_date: null, is_dday: false, start_time: null, notes: null, sort_order: i, series_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+    });
+    const rows = [row(1, '보고서 쓰기', today), row(2, '운동하기', today), row(3, '장보기', today), row(4, '책 읽기', today), row(5, '어제 못 한 일', shift(-1))];
+    const writes = [];
+    const echo = (req) => {
+      const body = JSON.parse(req.postData() ?? '{}');
+      const made = (Array.isArray(body) ? body : [body]).map(b => ({ created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', completed: false, ...b }));
+      return { json: (req.headers()['accept'] ?? '').includes('vnd.pgrst.object') ? made[0] : made };
+    };
+    await page.route(`${SUPABASE}/rest/v1/todos**`, route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (req.method() === 'GET') return route.fulfill({ json: Number(url.searchParams.get('offset') ?? 0) === 0 ? rows : [] });
+      writes.push(`${req.method()} todos ${url.searchParams.get('id') ?? ''} ${req.postData() ?? ''}`);
+      if (req.method() === 'POST') return route.fulfill(echo(req));
+      return route.fulfill({ status: 204, body: '' });
+    });
+    await page.route(`${SUPABASE}/rest/v1/schedules**`, route => {
+      const req = route.request();
+      if (req.method() !== 'POST') return route.fallback();
+      writes.push(`POST schedules ${req.postData() ?? ''}`);
+      return route.fulfill(echo(req));
+    });
+    await page.goto(BASE);
+    const cdp = await context.newCDPSession(page);
+    // 손가락으로 밀기 (hold를 주면 그만큼 누르고 있다가 움직임)
+    const swipe = async (locator, dx, { hold = 0 } = {}) => {
+      const box = await locator.boundingBox();
+      const x = box.x + box.width / 2 - dx / 2, y = box.y + box.height / 2;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      if (hold) await page.waitForTimeout(hold);
+      for (let i = 1; i <= 10 && dx; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 10, y }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(350);
+    };
+    const wrote = async (test, what) => {
+      for (let i = 0; i < 30 && !writes.some(test); i++) await page.waitForTimeout(100);
+      if (!writes.some(test)) throw new Error(`${what}이(가) 저장되지 않음: ${writes.join(' / ') || '요청 없음'}`);
+    };
+    const item = title => page.getByRole('listitem').filter({ hasText: title }).first();
+    try {
+      await page.getByText('할 일 4개 중 0개 끝냈어요').waitFor({ timeout: 15000 });
+      // 빠른 추가: 이름만 쓰고 Enter. 시트는 닫히지 않고 방금 추가한 것을 보여 줌
+      await page.getByRole('button', { name: '추가', exact: true }).click();
+      const quick = page.getByRole('dialog', { name: '빠른 추가' });
+      await quick.getByLabel('할 일 이름').fill('새로 적은 일');
+      await quick.getByRole('button', { name: /^내일/ }).click();
+      await quick.getByLabel('할 일 이름').press('Enter');
+      await wrote(w => w.startsWith('POST todos') && w.includes('"title":"새로 적은 일"') && w.includes(`"date":"${shift(1)}"`), '내일 날짜로 추가한 할 일');
+      await quick.getByText('방금 추가한 할 일 1개').waitFor({ timeout: 3000 });
+      if (await quick.getByLabel('할 일 이름').inputValue() !== '') throw new Error('추가한 뒤 이름 칸이 비워지지 않음');
+      // 일정 탭: 시간을 넣어 추가
+      await quick.getByRole('tab', { name: '일정' }).click();
+      await quick.getByLabel('일정 이름').fill('팀 회의');
+      await quick.getByLabel('시작 시간').fill('15:00');
+      await quick.getByRole('button', { name: '추가', exact: true }).click();
+      await wrote(w => w.startsWith('POST schedules') && w.includes('"title":"팀 회의"') && w.includes('"start_time":"15:00"') && w.includes(`"date":"${shift(1)}"`), '일정');
+      await page.goBack();
+      await quick.waitFor({ state: 'detached', timeout: 3000 });
+      // 오른쪽으로 밀면 완료
+      await swipe(item('보고서 쓰기'), 170);
+      await wrote(w => w.startsWith('PATCH todos') && w.includes('0101') && w.includes('"completed":true'), '밀어서 완료');
+      await page.getByText('할 일 4개 중 1개 끝냈어요').waitFor({ timeout: 3000 });
+      // 왼쪽으로 밀면 내일로·삭제가 나오고, 내일로는 되돌릴 수 있음
+      await swipe(item('운동하기'), -160);
+      await page.getByRole('button', { name: '내일로', exact: true }).click();
+      await wrote(w => w.startsWith('PATCH todos') && w.includes('0102') && w.includes(`"date":"${shift(1)}"`), '내일로 미루기');
+      await page.getByRole('button', { name: '되돌리기' }).click();
+      await wrote(w => w.startsWith('PATCH todos') && w.includes('0102') && w.includes(`"date":"${today}"`), '미루기 되돌리기');
+      await item('운동하기').waitFor({ timeout: 3000 });
+      // 삭제는 화면에서 바로 사라지고, 되돌리면 서버에는 아무것도 지워지지 않음
+      await swipe(item('장보기'), -160);
+      await page.getByRole('button', { name: '삭제', exact: true }).click();
+      await item('장보기').waitFor({ state: 'detached', timeout: 3000 });
+      await page.getByRole('button', { name: '되돌리기' }).click();
+      await item('장보기').waitFor({ timeout: 3000 });
+      await page.waitForTimeout(5600); // 삭제를 미뤄 두는 5초가 지나도
+      if (writes.some(w => w.startsWith('DELETE'))) throw new Error(`되돌린 삭제가 서버로 나감: ${writes.filter(w => w.startsWith('DELETE')).join(' / ')}`);
+      // 길게 누르면 여러 개 고르기: 누른 줄이 골라지고, 모두 골라 저장소로 보내기
+      await swipe(item('책 읽기'), 0, { hold: 650 });
+      await page.getByRole('heading', { name: '1개 선택' }).waitFor({ timeout: 3000 });
+      await page.getByRole('checkbox', { name: /운동하기/ }).click();
+      await page.getByRole('heading', { name: '2개 선택' }).waitFor({ timeout: 3000 });
+      await page.goBack(); // 뒤로 가기는 고르기 모드만 끝냄
+      await page.getByRole('heading', { name: '2개 선택' }).waitFor({ state: 'detached', timeout: 3000 });
+      await swipe(item('책 읽기'), 0, { hold: 650 });
+      await page.getByRole('checkbox', { name: /운동하기/ }).click();
+      await page.getByRole('toolbar', { name: '고른 할 일에 할 동작' }).getByRole('button', { name: '저장소' }).click();
+      await wrote(w => w.startsWith('PATCH todos') && w.includes('0104') && w.includes('"date":null'), '고른 할 일 저장소로 보내기');
+      await wrote(w => w.startsWith('PATCH todos') && w.includes('0102') && w.includes('"date":null'), '고른 할 일 저장소로 보내기');
+      await page.getByText('2개를 저장소로 옮겼어요').waitFor({ timeout: 3000 });
+      // 달력: 밀린 할 일이 있으면 느낌표만 (개수는 붙이지 않음)
+      await page.locator('nav[aria-label="주요 메뉴"]').last().getByRole('button', { name: '달력' }).click();
+      const overdue = page.getByRole('button', { name: '밀린 할 일', exact: true });
+      await overdue.waitFor({ timeout: 5000 });
+      if ((await overdue.textContent())?.trim()) throw new Error(`느낌표 옆에 글자가 있음: ${await overdue.textContent()}`);
+      if (!page.url().startsWith(BASE)) throw new Error(`주소: ${page.url()}`);
+      console.log('✅ 폰: 빠른 추가(할 일·일정)가 저장되고 시트가 이어짐, 밀어서 완료·내일로·삭제와 되돌리기, 길게 눌러 여러 개 고르기·저장소로, 달력 느낌표는 개수 없이');
+    } catch (e) {
+      fail(`폰 빠른 추가·밀기·여러 개 고르기 (${e.message})`);
+    }
+    if (errors.length) fail(`폰 빠른 추가 화면에서 오류: ${errors.join(' / ')}`);
     await context.close();
   }
 

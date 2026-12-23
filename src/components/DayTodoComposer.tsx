@@ -6,27 +6,7 @@ import { useApp } from '../context/AppContext';
 import type { Category } from '../types';
 import { LIMITS } from '../lib/limits';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-
-const LAST_CATEGORY_KEY = 'day-composer-last-category';
-const LAST_SUBCATEGORY_KEY = 'day-composer-last-subcategory';
-
-function readLastCategory(): string | null {
-  try { return localStorage.getItem(LAST_CATEGORY_KEY); } catch { return null; }
-}
-function writeLastCategory(id: string) {
-  try { localStorage.setItem(LAST_CATEGORY_KEY, id); } catch { /* 저장 못 해도 동작에는 지장 없음 */ }
-}
-// 마지막에 고른 하위카테고리 (카테고리별로 기억. 없음 = "미정")
-function readLastSubcategory(categoryId: string): string | null {
-  try { return (JSON.parse(localStorage.getItem(LAST_SUBCATEGORY_KEY) ?? '{}') as Record<string, string | null>)[categoryId] ?? null; } catch { return null; }
-}
-function writeLastSubcategory(categoryId: string, id: string | null) {
-  try {
-    const all = JSON.parse(localStorage.getItem(LAST_SUBCATEGORY_KEY) ?? '{}') as Record<string, string | null>;
-    all[categoryId] = id;
-    localStorage.setItem(LAST_SUBCATEGORY_KEY, JSON.stringify(all));
-  } catch { /* 저장 못 해도 동작에는 지장 없음 */ }
-}
+import { readLastCategory, readLastSubcategory, writeLastCategory, writeLastSubcategory } from '../lib/lastCategory';
 
 interface Props {
   date: string; // YYYY-MM-DD, 홈에서 선택한 날짜

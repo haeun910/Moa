@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
+import { pushBackLayer } from '../lib/backStack';
 
-// 팝업 창을 Esc로 닫기. 창이 여러 겹 떠 있으면 맨 위 창 하나만 닫힘.
+// 팝업 창을 Esc 또는 뒤로 가기로 닫기. 창이 여러 겹 떠 있으면 맨 위 창 하나만 닫힘.
+// (뒤로 가기: 폰의 뒤로 버튼·가장자리 밀기. 본 창의 팝업만, 미니 창은 Esc만)
 // 창 안의 입력칸이 Esc를 따로 쓰는 경우(예: 이름 고치기 취소)에는 그 입력칸에서
 // e.preventDefault()를 부르면 창은 닫히지 않음. 한글 조합 중 Esc(조합 취소)도 무시함.
 // 미니 창(다른 문서)에 뜬 팝업은 그 창에서 누른 Esc로만 닫힘: 팝업마다 그려진 문서를 기억해 두고,
@@ -39,9 +41,11 @@ export function useEscapeKey(onClose: () => void, enabled = true) {
       document.addEventListener('keydown', onKeyDown);
       listening = true;
     }
+    const releaseBack = doc ? null : pushBackLayer(entry.current);
     return () => {
       const i = stack.lastIndexOf(entry);
       if (i >= 0) stack.splice(i, 1);
+      releaseBack?.();
     };
   }, [enabled, doc]);
 }

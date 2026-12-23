@@ -17,6 +17,7 @@ import { openSearch } from '../lib/searchStore';
 import { miniWindowSupported, openMiniWindow } from '../lib/miniWindow';
 import MiniTodayHost from './MiniTodayWindow';
 import { showToast } from '../lib/toast';
+import QuickAddHost from './mobile/QuickAdd';
 
 // 미니 창(다른 창 위에 떠 있는 오늘 할 일)은 크롬·엣지 컴퓨터에서만 돼서, 안 되는 브라우저에선 버튼을 숨김
 const MINI_WINDOW = miniWindowSupported();
@@ -176,6 +177,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       <GuestBanner />
       <SearchHost />
+      <QuickAddHost />
       {guestModal === 'login' && <GuestLoginModal onClose={() => setGuestModal(null)} onUpgrade={() => setGuestModal('upgrade')} />}
       {guestModal === 'upgrade' && <UpgradeAccountModal onClose={() => setGuestModal(null)} onLogin={() => setGuestModal('login')} />}
 

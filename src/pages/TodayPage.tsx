@@ -13,6 +13,9 @@ import HelpTip from '../components/HelpTip';
 import Sheet from '../components/Sheet';
 import ScheduleCheck from '../components/ScheduleCheck';
 import CalendarViewTabs from '../components/CalendarViewTabs';
+import MobileCalendarHeader from '../components/mobile/MobileCalendarHeader';
+import MobileDaySheet from '../components/mobile/MobileDaySheet';
+import { QuickAddFab } from '../components/mobile/QuickAdd';
 import MonthGrid from '../components/MonthGrid';
 import PlanPanel from '../components/PlanPanel';
 import { useTodoDateDrag } from '../hooks/useTodoDateDrag';
@@ -590,7 +593,21 @@ export default function TodayPage() {
             이 영역이 줄어들지 않게 두고 바깥(data-calendar-scroller)이 스크롤됨 */}
         <div className={`flex-1 flex flex-col px-4 sm:px-6 xl:px-8 pt-5 sm:pt-7 pb-4 ${calView === 'month' ? '' : 'md:min-h-0'}`}>
 
-          {/* ── 머리글: 월 이동 + 보기 전환 + 공지/리포트 ── */}
+          {/* ── 머리글: 월 이동 + 보기 전환 + 공지/리포트 (폰·태블릿은 앱처럼 큰 제목 한 줄) ── */}
+          {!isDesktop ? (
+            <MobileCalendarHeader
+              title={calView === 'month'
+                ? format(viewMonth, viewMonth.getFullYear() === new Date().getFullYear() ? 'M월' : 'yyyy년 M월', { locale: ko })
+                : `${format(startOfWeek(weekRef, { weekStartsOn: 0 }), 'M.d')} – ${format(endOfWeek(weekRef, { weekStartsOn: 0 }), 'M.d')}`}
+              view={calView} onView={setCalView}
+              prevLabel={calView === 'month' ? '이전 달' : '이전 주'} nextLabel={calView === 'month' ? '다음 달' : '다음 주'}
+              onPrev={() => calView === 'month' ? setViewMonth(m => subMonths(m, 1)) : setWeekRef(w => subWeeks(w, 1))}
+              onNext={() => calView === 'month' ? setViewMonth(m => addMonths(m, 1)) : setWeekRef(w => addWeeks(w, 1))}
+              onToday={() => { setViewMonth(new Date()); setWeekRef(new Date()); setSelectedDate(todayStr); setPanelOpen(true); }}
+              hasOverdue={overdueTodos.length > 0} onOverdue={() => setShowOverdue(true)}
+              hasUnreadNotice={hasUnreadNotice} onNotice={openNotice}
+            />
+          ) : (
           <header className="flex-shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 mb-5">
             <div className="flex items-center gap-2">
               {calView === 'month' ? (
@@ -662,6 +679,7 @@ export default function TodayPage() {
               </button>
             </div>
           </header>
+          )}
 
           {/* ── 이번 달 요약: 목표 / D-Day / 일정 (컴퓨터만. 폰·태블릿은 달력이 바로 보이게 요약을 두지 않음) ── */}
           {isDesktop && (
@@ -896,13 +914,17 @@ export default function TodayPage() {
 
       {/* ── 폰·태블릿: 날짜를 누르면 팝업으로 그날 할 일·일정·D-Day를 보고 바로 추가 ── */}
       {!isDesktop && panelOpen && (
-        <Sheet onClose={() => setPanelOpen(false)} size="lg" footer={renderQuickAdd()}>
-          {renderPanelHeader(true)}
-          <div className="px-4 pt-1 pb-6">
-            {renderDayGroups()}
-          </div>
-        </Sheet>
+        <MobileDaySheet
+          date={selectedDate} todos={selectedTodos} schedules={selectedSchedules} ddays={selectedDdays}
+          holiday={holidayLabel(holidays, selectedDate)}
+          onEditTodo={openEdit}
+          onOpenSchedule={schedule => setScheduleModalState({ schedule })}
+          onOpenDday={openDday}
+          onTimetable={() => setCurrentScreen('calendar')}
+          onClose={() => setPanelOpen(false)}
+        />
       )}
+      {!isDesktop && <QuickAddFab />}
       {/* 폰·태블릿은 요약 버튼, 컴퓨터는 칸 제목을 누르면 열리는 팝업 */}
       {overviewSheet && (
         <Sheet onClose={() => setOverviewSheet(null)}>
