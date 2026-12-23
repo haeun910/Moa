@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { pushBackLayer } from '../lib/backStack';
 
 // 팝업 창을 Esc 또는 뒤로 가기로 닫기. 창이 여러 겹 떠 있으면 맨 위 창 하나만 닫힘.
@@ -33,7 +33,9 @@ export function useEscapeKey(onClose: () => void, enabled = true) {
   const doc = useContext(EscapeScope);
   const ref = useRef(onClose);
   ref.current = onClose;
-  useEffect(() => {
+  // 화면에 그려지기 전에 등록 (useLayoutEffect): 팝업이 보이는 순간에는 이미 뒤로 가기·Esc가 이 팝업을 닫게 되어 있어야 함.
+  // 그린 뒤에 등록하면 그 사이에 누른 뒤로 가기가 앱 밖으로 나감
+  useLayoutEffect(() => {
     if (!enabled) return;
     const entry = { current: () => ref.current(), doc };
     stack.push(entry);

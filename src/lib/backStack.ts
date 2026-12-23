@@ -13,13 +13,17 @@ let leaving = false; // 우리가 부른 history.back()이 끝나기를 기다�
 let scheduled = false;
 let listening = false;
 
+function pushGuard() {
+  window.history.pushState({ ...(window.history.state ?? {}), moaLayer: true }, '');
+  guarded = true;
+}
+
 function reconcile() {
   scheduled = false;
   if (leaving) return; // 끝나면(onPop) 다시 맞춤
   const want = layers.length > 0;
   if (want && !guarded) {
-    window.history.pushState({ ...(window.history.state ?? {}), moaLayer: true }, '');
-    guarded = true;
+    pushGuard();
   } else if (!want && guarded) {
     // 화면의 버튼으로 다 닫았으면 문지기 칸을 치움
     guarded = false;
@@ -38,7 +42,7 @@ function onPop() {
   if (leaving) {
     // 우리가 문지기 칸을 치운 것. 그 사이 새 팝업이 열렸으면 다시 끼움
     leaving = false;
-    schedule();
+    if (layers.length > 0) pushGuard();
     return;
   }
   if (!guarded) return; // 팝업과 상관없는 이동
@@ -56,7 +60,10 @@ export function pushBackLayer(close: Close): () => void {
     listening = true;
   }
   layers.push(close);
-  schedule();
+  // 문지기 칸은 미루지 않고 바로 끼움: 팝업이 뜨자마자 누른 뒤로 가기도 앱 밖으로 나가지 않게.
+  // (치우는 쪽만 틱 뒤로 미룸. 치우는 중이면 그 일이 끝난 뒤 onPop에서 다시 맞춤)
+  if (!guarded && !leaving) pushGuard();
+  else schedule();
   return () => {
     const i = layers.lastIndexOf(close);
     if (i < 0) return; // 뒤로 가기로 이미 닫힌 팝업
