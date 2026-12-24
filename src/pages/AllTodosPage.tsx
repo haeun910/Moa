@@ -4,9 +4,9 @@ import { setCategoriesOrigin } from '../lib/navBack';
 import { openSearch } from '../lib/searchStore';
 import { format } from 'date-fns';
 import {
-  DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, useDroppable,
+  DndContext, closestCenter, pointerWithin, PointerSensor, TouchSensor, useSensor, useSensors, useDroppable,
 } from '@dnd-kit/core';
-import type { DragEndEvent } from '@dnd-kit/core';
+import type { CollisionDetection, DragEndEvent, UniqueIdentifier } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { useApp } from '../context/AppContext';
@@ -19,6 +19,18 @@ import type { Todo, Category, Subcategory, Settings } from '../types';
 import { LIMITS } from '../lib/limits';
 
 const NO_CATEGORY_GROUP_ID = '__none__';
+// 카테고리 머리줄·빈 분류 칩의 드롭 영역 id 꼬리표 (목록 영역 id와 겹치면 안 돼서 따로 붙이고, 놓을 때 떼어 냄)
+const DROP_SUFFIX = ':drop';
+
+// 머리줄·칩처럼 작은 표적은 손가락/마우스가 그 위에 있을 때만 잡고(끄는 줄 전체의 가운데로 재면 엉뚱한 곳이 잡힘),
+// 그 밖에는 가장 가까운 할 일 줄 기준: 같은 묶음이면 순서 바꾸기, 다른 묶음의 줄이면 그 묶음으로 옮기기.
+// (예전엔 목록 묶음 전체도 표적이라, 줄 여러 개인 묶음 안에서 묶음 가운데가 더 가까우면 순서가 안 바뀌었음)
+const collisionDetection: CollisionDetection = args => {
+  const isTarget = (id: UniqueIdentifier) => String(id).endsWith(DROP_SUFFIX);
+  const onTarget = pointerWithin({ ...args, droppableContainers: args.droppableContainers.filter(c => isTarget(c.id)) });
+  if (onTarget.length) return onTarget;
+  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(c => !isTarget(c.id)) });
+};
 
 interface TodoGroup {
   id: string;
@@ -27,62 +39,97 @@ interface TodoGroup {
   todos: Todo[];
 }
 
-// 그룹 하나(카테고리 자체 / 하위카테고리)를 드롭 대상 영역으로 만듦.
-// (항목이 하나도 없는 그룹에도 다른 곳의 할 일을 끌어다 놓을 수 있어야 하므로 필요)
-function DroppableGroup({ id, children }: { id: string; children: React.ReactNode }) {
+// 드롭 대상 영역: 카테고리 머리줄 · 빈 분류 칩.
+// (할 일이 하나도 없는 묶음에도 다른 곳의 할 일을 끌어다 놓을 수 있어야 하므로 필요)
+function Droppable({ id, className = '', overClassName, children }: { id: string; className?: string; overClassName?: string; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
-    <div ref={setNodeRef} className={`rounded-xl transition-shadow ${isOver ? 'ring-2 ring-leaf-500/60 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-950' : ''}`}>
+    <div ref={setNodeRef} className={`${className} ${isOver ? (overClassName ?? 'rounded-xl ring-2 ring-leaf-500/60 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-950') : ''}`}>
       {children}
     </div>
   );
 }
 
 function TodoGroupList({ group, onEdit, actions }: { group: TodoGroup; onEdit: (todo: Todo) => void; actions: (todo: Todo) => React.ReactNode }) {
+  if (group.todos.length === 0) return null;
   return (
-    <DroppableGroup id={group.id}>
-      <SortableContext id={group.id} items={group.todos.map(t => t.id)} strategy={verticalListSortingStrategy}>
-        {group.todos.length > 0 ? (
-          <TodoRows>
-            {group.todos.map(todo => (
-              <SortableTodoItem key={todo.id} todo={todo} onEdit={onEdit} actions={actions(todo)} completeMovesToToday />
-            ))}
-          </TodoRows>
-        ) : (
-          <div className="h-3" />
-        )}
-      </SortableContext>
-    </DroppableGroup>
+    <SortableContext id={group.id} items={group.todos.map(t => t.id)} strategy={verticalListSortingStrategy}>
+      <TodoRows>
+        {group.todos.map(todo => (
+          <SortableTodoItem key={todo.id} todo={todo} onEdit={onEdit} actions={actions(todo)} completeMovesToToday />
+        ))}
+      </TodoRows>
+    </SortableContext>
   );
 }
 
-// 하위카테고리 하나: 접었다 펼 수 있고, 그 안에 바로 할 일을 입력할 수 있음
+// 묶음 머리줄 오른쪽의 작은 "+" (누르면 그 자리에 입력칸이 열림)
+function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={e => { e.stopPropagation(); onClick(); }} aria-label={label} title={label}
+      className="btn-icon w-7 h-7 flex-shrink-0">
+      <Plus size={15} />
+    </button>
+  );
+}
+
+// 하위카테고리 하나: 이름 줄(접기/펴기 + 추가 버튼) 아래에 할 일 목록.
+// 예전처럼 왼쪽 세로줄·들여쓰기·항상 떠 있는 입력칸을 두지 않고, 이름 줄만으로 구분해 덜 복잡하게 보이게 함
 function SubcategorySection({
-  subcat, group, onEdit, actions, onAdd,
+  subcat, group, onEdit, actions, adding, onStartAdd, onStopAdd, onAdd,
 }: {
   subcat: Subcategory;
   group: TodoGroup;
   onEdit: (todo: Todo) => void;
   actions: (todo: Todo) => React.ReactNode;
+  adding: boolean;
+  onStartAdd: () => void;
+  onStopAdd: () => void;
   onAdd: (title: string, catId: string | null, subcatId: string | null) => Promise<void>;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   return (
-    <div className="mt-4 pl-3.5 border-l-2 border-gray-200/80 dark:border-gray-800">
-      <button onClick={() => setCollapsed(v => !v)} aria-expanded={!collapsed} className="flex items-center gap-1.5 mb-2 -ml-1 px-1 py-0.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800/60 transition-colors">
-        {collapsed ? <ChevronRight size={14} className="text-gray-400 flex-shrink-0" /> : <ChevronDown size={14} className="text-gray-400 flex-shrink-0" />}
-        <span className="text-13px font-semibold text-gray-700 dark:text-gray-200">{subcat.name}</span>
-        <span className="count-pill">{group.todos.length}</span>
-      </button>
-      {subcat.notes && (
-        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2 px-1 leading-relaxed whitespace-pre-line break-words">{subcat.notes}</p>
+    <div>
+      <div className="flex items-center gap-1 mb-1.5 min-h-7">
+        <button onClick={() => setCollapsed(v => !v)} aria-expanded={!collapsed}
+          className="flex items-center gap-1.5 min-w-0 -ml-1 px-1 py-0.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800/60 transition-colors">
+          {collapsed ? <ChevronRight size={14} className="text-gray-400 flex-shrink-0" /> : <ChevronDown size={14} className="text-gray-400 flex-shrink-0" />}
+          <span className="text-13px font-semibold text-gray-600 dark:text-gray-300 truncate">{subcat.name}</span>
+          <span className="text-xs tabular-nums text-gray-400 dark:text-gray-500">{group.todos.length}</span>
+        </button>
+        <span className="flex-1" />
+        {!collapsed && <AddButton label={`${subcat.name}에 추가`} onClick={onStartAdd} />}
+      </div>
+      {subcat.notes && !collapsed && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 -mt-0.5 mb-2 px-0.5 leading-relaxed whitespace-pre-line break-words">{subcat.notes}</p>
       )}
       {!collapsed && (
         <>
           <TodoGroupList group={group} onEdit={onEdit} actions={actions} />
-          <CategoryQuickAdd categoryId={group.categoryId} subcategoryId={group.subcategoryId} onAdd={onAdd} placeholder={`${subcat.name}에 추가`} />
+          {adding && <InlineAdd categoryId={group.categoryId} subcategoryId={group.subcategoryId} onAdd={onAdd} onClose={onStopAdd} placeholder={`${subcat.name}에 추가`} />}
         </>
       )}
+    </div>
+  );
+}
+
+// 비어 있는 하위카테고리·카테고리를 한 줄 칩으로 모아 보여줌 (펼쳐 두면 빈 칸이 실제 할 일을 화면 아래로 밀어냄).
+// 칩을 누르면 바로 그곳에 추가할 수 있고, 할 일을 끌어다 칩 위에 놓으면 그 분류로 옮겨짐
+function EmptyChips({ label, items }: { label: string; items: { id: string; name: string; color?: string; title: string; onClick: () => void }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 mt-4">
+      <span className="text-xs text-gray-400 dark:text-gray-500 mr-0.5">{label}</span>
+      {items.map(item => (
+        <Droppable key={item.id} id={item.id} overClassName="rounded-full ring-2 ring-leaf-500/60">
+          <button type="button" onClick={item.onClick} title={item.title}
+            className="inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-full text-xs font-medium text-gray-500 dark:text-gray-400 border border-dashed border-gray-300 dark:border-gray-700 hover:text-gray-900 dark:hover:text-white hover:border-gray-400 dark:hover:border-gray-500 transition-colors">
+            {item.color && <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />}
+            {item.name}
+            <Plus size={12} className="text-gray-400" />
+          </button>
+        </Droppable>
+      ))}
     </div>
   );
 }
@@ -120,7 +167,9 @@ function SendToDateButton({ todo }: { todo: Todo }) {
   );
 }
 
-function CategoryQuickAdd({ categoryId, subcategoryId, onAdd, placeholder = '할 일 추가' }: { categoryId: string | null; subcategoryId: string | null; onAdd: (title: string, catId: string | null, subcatId: string | null) => Promise<void>; placeholder?: string }) {
+// 누른 묶음 아래에 열리는 입력칸. 연달아 입력할 수 있게 추가 후에도 열려 있고,
+// 비운 채로 다른 곳을 누르거나 Esc를 누르면 닫힘
+function InlineAdd({ categoryId, subcategoryId, onAdd, onClose, placeholder }: { categoryId: string | null; subcategoryId: string | null; onAdd: (title: string, catId: string | null, subcatId: string | null) => Promise<void>; onClose: () => void; placeholder: string }) {
   const [title, setTitle] = useState('');
   const [loading, setLoading] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -134,20 +183,27 @@ function CategoryQuickAdd({ categoryId, subcategoryId, onAdd, placeholder = '할
   }
 
   return (
-    <div className="flex items-center gap-2 pl-2.5 pr-1.5 h-9 rounded-lg mt-1.5 text-gray-400 hover:bg-gray-100/70 dark:hover:bg-gray-900/60 focus-within:bg-white dark:focus-within:bg-gray-900 focus-within:ring-1 focus-within:ring-gray-200 dark:focus-within:ring-gray-700 focus-within:shadow-sm transition-colors group">
-      <Plus size={15} className="flex-shrink-0 group-focus-within:text-leaf-600" />
+    <div className="flex items-center gap-2 pl-3 pr-1.5 h-11 rounded-xl mt-2 bg-white dark:bg-gray-900 ring-1 ring-gray-200 dark:ring-gray-700 focus-within:ring-2 focus-within:ring-leaf-500 shadow-sm transition-shadow">
+      <Plus size={15} className="flex-shrink-0 text-leaf-600" />
       <input maxLength={LIMITS.title}
         ref={ref}
+        autoFocus
         type="text"
         value={title}
         onChange={e => setTitle(e.target.value)}
         placeholder={placeholder}
-        className="flex-1 min-w-0 text-13px bg-transparent text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none"
-        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit(); }}
+        aria-label={placeholder}
+        className="flex-1 min-w-0 text-base sm:text-sm bg-transparent text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none"
+        onKeyDown={e => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Enter') submit();
+          if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+        }}
+        onBlur={() => { if (!title.trim() && !loading) onClose(); }}
       />
       {title.trim() && (
-        <button onClick={submit} disabled={loading} aria-label="추가" className="btn-primary w-6 h-6 rounded-md">
-          <ArrowUp size={13} strokeWidth={2.6} />
+        <button onMouseDown={e => e.preventDefault()} onClick={submit} disabled={loading} aria-label="추가" className="btn-primary w-8 h-8 rounded-lg">
+          <ArrowUp size={15} strokeWidth={2.6} />
         </button>
       )}
     </div>
@@ -161,54 +217,59 @@ interface CategoryBlockProps {
   onEdit: (todo: Todo) => void;
   actions: (todo: Todo) => React.ReactNode;
   onAdd: (title: string, catId: string | null, subcatId: string | null) => Promise<void>;
+  emptyHint?: string;
 }
 
-// 카테고리 하나: 하위카테고리처럼 접었다 펼 수 있음.
-// "분류 없이 추가"는 항상 맨 위에 하나만 명확하게 두고, 하위카테고리별 입력은 각 섹션 안에 둬서
-// 저장소에 여러 "+ 할 일 추가" 상자가 있어도 어디에 추가되는지 헷갈리지 않게 함
-function CategoryBlock({ cat, subGroups, bare, onEdit, actions, onAdd }: CategoryBlockProps) {
+// 카테고리 하나: 머리줄(접기/펴기 · 추가) → 분류 없는 할 일 → 할 일이 있는 하위카테고리 → 빈 하위카테고리 칩 한 줄.
+// 입력칸은 "+"를 누른 곳에만 하나 열려서, 카테고리·하위카테고리마다 입력칸이 늘어서 있던 예전보다 훨씬 조용함
+function CategoryBlock({ cat, subGroups, bare, onEdit, actions, onAdd, emptyHint }: CategoryBlockProps) {
   const [collapsed, setCollapsed] = useState(false);
+  // 지금 입력칸이 열린 묶음 (bare.id 또는 하위카테고리 묶음 id)
+  const [addingTo, setAddingTo] = useState<string | null>(null);
   const totalCount = bare.todos.length + subGroups.reduce((n, { group }) => n + group.todos.length, 0);
+  const filled = subGroups.filter(({ group }) => group.todos.length > 0 || addingTo === group.id);
+  const empty = subGroups.filter(({ group }) => group.todos.length === 0 && addingTo !== group.id);
 
   return (
-    <section className="mb-9">
-      <button onClick={() => setCollapsed(v => !v)} aria-expanded={!collapsed} className="group w-full flex items-center gap-2.5 mb-1 text-left">
-        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color }} />
-        <span className="text-15px font-bold tracking-[-0.02em] text-gray-900 dark:text-white">{cat.name}</span>
-        <span className="count-pill">{totalCount}</span>
-        <span className="flex-1 h-px bg-gray-200/80 dark:bg-gray-800 ml-1" />
-        {collapsed
-          ? <ChevronRight size={15} className="text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors" />
-          : <ChevronDown size={15} className="text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors" />}
-      </button>
+    <section className="mb-10">
+      <Droppable id={`${bare.id}${DROP_SUFFIX}`} overClassName="rounded-lg ring-2 ring-leaf-500/60 ring-offset-4 ring-offset-gray-50 dark:ring-offset-gray-950">
+        <div className="flex items-center gap-1">
+          <button onClick={() => setCollapsed(v => !v)} aria-expanded={!collapsed} className="group flex-1 min-w-0 flex items-center gap-2.5 py-1 text-left">
+            <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color }} />
+            <span className="text-15px font-bold tracking-[-0.02em] text-gray-900 dark:text-white truncate">{cat.name}</span>
+            <span className="count-pill">{totalCount}</span>
+            {collapsed
+              ? <ChevronRight size={15} className="text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors" />
+              : <ChevronDown size={15} className="text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors" />}
+          </button>
+          {!collapsed && <AddButton label={`${cat.name}에 추가`} onClick={() => setAddingTo(bare.id)} />}
+        </div>
+      </Droppable>
       {/* 카테고리 설명은 저장소 화면에서만 노출 */}
-      {cat.description && (
-        <p className="text-xs text-gray-500 dark:text-gray-400 pl-5 leading-relaxed whitespace-pre-line break-words">{cat.description}</p>
+      {cat.description && !collapsed && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 pl-5 mt-0.5 leading-relaxed whitespace-pre-line break-words">{cat.description}</p>
       )}
-      <div className="h-3" />
 
       {!collapsed && (
-        subGroups.length === 0 ? (
-          <>
-            <TodoGroupList group={bare} onEdit={onEdit} actions={actions} />
-            <CategoryQuickAdd categoryId={cat.id} subcategoryId={null} onAdd={onAdd} placeholder={`${cat.name}에 추가`} />
-          </>
-        ) : (
-          <>
-            <div>
-              {bare.todos.length > 0 && (
-                <>
-                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 px-0.5">분류 없음</p>
-                  <TodoGroupList group={bare} onEdit={onEdit} actions={actions} />
-                </>
-              )}
-              <CategoryQuickAdd categoryId={cat.id} subcategoryId={null} onAdd={onAdd} placeholder="분류 없이 추가" />
+        <div className="mt-3 [&>*:first-child]:mt-0">
+          {totalCount === 0 && emptyHint && addingTo === null && (
+            <p className="text-13px text-gray-400 dark:text-gray-500 px-0.5 py-2">{emptyHint}</p>
+          )}
+          <TodoGroupList group={bare} onEdit={onEdit} actions={actions} />
+          {addingTo === bare.id && (
+            <InlineAdd categoryId={cat.id} subcategoryId={null} onAdd={onAdd} onClose={() => setAddingTo(null)}
+              placeholder={subGroups.length ? `${cat.name}에 추가 (하위 분류 없이)` : `${cat.name}에 추가`} />
+          )}
+          {filled.map(({ subcat, group }) => (
+            <div key={subcat.id} className="mt-5">
+              <SubcategorySection subcat={subcat} group={group} onEdit={onEdit} actions={actions} onAdd={onAdd}
+                adding={addingTo === group.id} onStartAdd={() => setAddingTo(group.id)} onStopAdd={() => setAddingTo(null)} />
             </div>
-            {subGroups.map(({ subcat, group }) => (
-              <SubcategorySection key={subcat.id} subcat={subcat} group={group} onEdit={onEdit} actions={actions} onAdd={onAdd} />
-            ))}
-          </>
-        )
+          ))}
+          <EmptyChips label="비어 있음" items={empty.map(({ subcat, group }) => ({
+            id: `${group.id}${DROP_SUFFIX}`, name: subcat.name, title: `${subcat.name}에 추가`, onClick: () => setAddingTo(group.id),
+          }))} />
+        </div>
       )}
     </section>
   );
@@ -337,10 +398,15 @@ export default function AllTodosPage() {
         group: { id: `subcat-${sc.id}`, categoryId: catId, subcategoryId: sc.id, todos: todos.filter(t => t.subcategoryId === sc.id) } as TodoGroup,
       }));
   }
-  function bareGroupOf(catId: string): TodoGroup {
-    return { id: `cat-${catId}`, categoryId: catId, subcategoryId: null, todos: todos.filter(t => t.categoryId === catId && !t.subcategoryId) };
+  // 하위 분류가 없는 할 일 + 지워진 하위카테고리를 가리키는 할 일 (어느 묶음에도 안 보여 사라지는 일이 없게)
+  function isBareOf(t: Todo, catId: string) {
+    return t.categoryId === catId && (!t.subcategoryId || !subcategories.some(sc => sc.id === t.subcategoryId && sc.categoryId === catId));
   }
-  const noCategoryGroup: TodoGroup = { id: NO_CATEGORY_GROUP_ID, categoryId: null, subcategoryId: null, todos: todos.filter(t => !t.categoryId) };
+  function bareGroupOf(catId: string): TodoGroup {
+    return { id: `cat-${catId}`, categoryId: catId, subcategoryId: null, todos: todos.filter(t => isBareOf(t, catId)) };
+  }
+  // 카테고리 없음 + 지워진 카테고리를 가리키는 할 일 (숨긴 카테고리는 그대로 숨김)
+  const noCategoryGroup: TodoGroup = { id: NO_CATEGORY_GROUP_ID, categoryId: null, subcategoryId: null, todos: todos.filter(t => !t.categoryId || !categories.some(c => c.id === t.categoryId)) };
 
   function findGroupById(id: string): TodoGroup | undefined {
     if (id === NO_CATEGORY_GROUP_ID) return noCategoryGroup;
@@ -351,7 +417,7 @@ export default function AllTodosPage() {
     }
     if (id.startsWith('cat-')) {
       const catId = id.slice('cat-'.length);
-      return { id, categoryId: catId, subcategoryId: null, todos: todos.filter(t => t.categoryId === catId && !t.subcategoryId) };
+      return bareGroupOf(catId);
     }
     return undefined;
   }
@@ -369,7 +435,7 @@ export default function AllTodosPage() {
       ?? (activeTodo.subcategoryId ? `subcat-${activeTodo.subcategoryId}` : activeTodo.categoryId ? `cat-${activeTodo.categoryId}` : NO_CATEGORY_GROUP_ID);
     const overGroupId =
       (over.data.current as SortableData | undefined)?.sortable?.containerId
-      ?? (over.id as string);
+      ?? (over.id as string).replace(DROP_SUFFIX, '');
 
     if (activeGroupId !== overGroupId) {
       // 다른 그룹(카테고리/하위카테고리) 위에 놓음 → 소속 변경
@@ -393,8 +459,6 @@ export default function AllTodosPage() {
   // 설정의 "카테고리별 표시"에서 숨긴 카테고리는 저장소 기본(전체) 화면에서 아예 보이지 않아야 함
   const visibleCategories = categories.filter(c => !settings.hiddenCategoryIds.includes(c.id));
 
-  const completedPct = repoTodoCount ? Math.round((completedCount / repoTodoCount) * 100) : 0;
-
   function openCategories() {
     setCategoriesOrigin('all');
     setCurrentScreen('categories');
@@ -415,7 +479,7 @@ export default function AllTodosPage() {
             <p className="page-subtitle">날짜를 정하지 않은 할 일 {repoTodoCount}개 · 완료 {completedCount}개</p>
             <ListDisplayBadges settings={settings} />
           </div>
-          <div className="flex flex-col items-end gap-3 mb-1 flex-shrink-0">
+          <div className="mb-1 flex-shrink-0">
             <div className="flex items-center gap-2">
               <button onClick={openSearch} aria-label="검색" title="검색" className="lg:hidden btn-secondary w-8 h-8">
                 <Search size={15} />
@@ -434,18 +498,10 @@ export default function AllTodosPage() {
                 카테고리 관리
               </button>
             </div>
-            {repoTodoCount > 0 && (
-              <div className="flex items-center gap-2">
-                <div className="w-24 h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
-                  <div className="h-full bg-leaf-500 rounded-full transition-[width] duration-500" style={{ width: `${completedPct}%` }} />
-                </div>
-                <span className="text-xs font-semibold tabular-nums text-gray-600 dark:text-gray-300">{completedPct}%</span>
-              </div>
-            )}
           </div>
         </header>
-        <div className="mb-7">
-          <CategoryFilter activeCatId={activeCatId} onChange={setActiveCatId} />
+        <div className="mb-8">
+          <CategoryFilter activeCatId={activeCatId} onChange={setActiveCatId} scrollOnPhone />
         </div>
       </>
     );
@@ -479,32 +535,22 @@ export default function AllTodosPage() {
 
   if (activeCatId !== null) {
     const cat = categories.find(c => c.id === activeCatId);
-    const filteredCount = todos.filter(t => t.categoryId === activeCatId).length;
 
     return (
       <div className="max-w-3xl mx-auto px-4 lg:px-8 pt-8 sm:pt-10 pb-36">
         {renderHeader()}
 
-        {filteredCount === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="w-12 h-12 rounded-xl bg-white dark:bg-gray-900 shadow-card flex items-center justify-center mb-3">
-              <Package size={22} className="text-gray-400" />
-            </div>
-            <p className="text-sm font-medium text-gray-600 dark:text-gray-300">이 카테고리에 보관 중인 할 일이 없어요</p>
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">아래 입력창에서 바로 추가할 수 있어요</p>
-          </div>
-        ) : (
-          <DndContext sensors={groupSensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={handleGroupDragEnd}>
-            {cat && (
-              <CategoryBlock
-                cat={cat}
-                subGroups={subcatGroupsOf(cat.id)}
-                bare={bareGroupOf(cat.id)}
-                onEdit={openEdit}
-                actions={getTodoActions}
-                onAdd={addToCategoryGroup}
-              />
-            )}
+        {cat && (
+          <DndContext sensors={groupSensors} collisionDetection={collisionDetection} modifiers={[restrictToVerticalAxis]} onDragEnd={handleGroupDragEnd}>
+            <CategoryBlock
+              cat={cat}
+              subGroups={subcatGroupsOf(cat.id)}
+              bare={bareGroupOf(cat.id)}
+              onEdit={openEdit}
+              actions={getTodoActions}
+              onAdd={addToCategoryGroup}
+              emptyHint="보관 중인 할 일이 없어요. + 나 아래 입력창으로 추가해 보세요."
+            />
           </DndContext>
         )}
 
@@ -514,30 +560,34 @@ export default function AllTodosPage() {
     );
   }
 
-  const isEmpty = visibleCategories.length === 0 && noCategoryGroup.todos.length === 0;
+  // 보관 중인 할 일이 하나도 없는 카테고리는 펼치지 않고 맨 아래 칩 한 줄로 모음 (빈 칸이 실제 할 일을 아래로 밀어내지 않게)
+  const hasTodos = (catId: string) => todos.some(t => t.categoryId === catId);
+  const filledCategories = visibleCategories.filter(c => hasTodos(c.id));
+  const emptyCategories = visibleCategories.filter(c => !hasTodos(c.id));
+  const isEmpty = filledCategories.length === 0 && noCategoryGroup.todos.length === 0;
 
   return (
     <div className="max-w-3xl mx-auto px-4 lg:px-8 pt-8 sm:pt-10 pb-36">
       {renderHeader()}
 
       {isEmpty && (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
+        <div className="flex flex-col items-center justify-center py-16 text-center">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-gray-900 shadow-card flex items-center justify-center mb-4">
             <Package size={24} className="text-gray-400" />
           </div>
           <p className="text-gray-700 dark:text-gray-200 font-semibold">저장소가 비어 있어요</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">언젠가 할 일을 날짜 없이 모아두는 곳이에요</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">언젠가 할 일을 날짜 없이 모아두는 곳이에요. 아래 입력창으로 추가해 보세요.</p>
         </div>
       )}
 
       <DndContext
         sensors={groupSensors}
-        collisionDetection={closestCenter}
+        collisionDetection={collisionDetection}
         modifiers={[restrictToVerticalAxis]}
         onDragEnd={handleGroupDragEnd}
       >
         <div>
-          {visibleCategories.map(cat => (
+          {filledCategories.map(cat => (
             <CategoryBlock
               key={cat.id}
               cat={cat}
@@ -549,23 +599,20 @@ export default function AllTodosPage() {
             />
           ))}
           {noCategoryGroup.todos.length > 0 && (
-            <section className="mb-9">
-              <div className="flex items-center gap-2.5 mb-4">
+            <section className="mb-10">
+              <div className="flex items-center gap-2.5 py-1 mb-3">
                 <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 bg-gray-300 dark:bg-gray-600" />
                 <span className="text-15px font-bold tracking-[-0.02em] text-gray-600 dark:text-gray-300">분류 없음</span>
                 <span className="count-pill">{noCategoryGroup.todos.length}</span>
-                <span className="flex-1 h-px bg-gray-200/80 dark:bg-gray-800 ml-1" />
               </div>
               <TodoGroupList group={noCategoryGroup} onEdit={openEdit} actions={getTodoActions} />
-              <CategoryQuickAdd categoryId={null} subcategoryId={null} onAdd={addToCategoryGroup} />
             </section>
           )}
+          <EmptyChips label="비어 있는 카테고리" items={emptyCategories.map(cat => ({
+            id: `cat-${cat.id}${DROP_SUFFIX}`, name: cat.name, color: cat.color, title: `${cat.name}만 보기`, onClick: () => setActiveCatId(cat.id),
+          }))} />
         </div>
       </DndContext>
-
-      {visibleCategories.length === 0 && noCategoryGroup.todos.length === 0 && (
-        <CategoryQuickAdd categoryId={null} subcategoryId={null} onAdd={addToCategoryGroup} />
-      )}
 
       {renderQuickBar('할 일 추가 (날짜 없이 보관)')}
 
