@@ -32,7 +32,7 @@ export default function ScheduleDeleteButton({ schedule, size = 13, className }:
     <button
       onClick={e => { e.stopPropagation(); if (inSeries) setChoosing(true); else deleteWithUndo('schedule', schedule.id, schedule.title, () => deleteSchedule(schedule.id)); }}
       aria-label="일정 삭제"
-      className={className}
+      className={`tap-wide ${className}`}
     >
       <Trash2 size={size} />
     </button>

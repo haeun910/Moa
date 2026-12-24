@@ -169,7 +169,7 @@ export default function MonthGrid({
                     </span>
                     {/* 공휴일 이름 (빨간 날) */}
                     {holiday && (
-                      <span className={`min-w-0 truncate text-10px sm:text-11px font-medium text-red-500 dark:text-red-400 ${inMonth ? '' : 'opacity-40'}`}>{holiday}</span>
+                      <span className={`hidden sm:inline min-w-0 truncate text-11px font-medium text-red-500 dark:text-red-400 ${inMonth ? '' : 'opacity-40'}`}>{holiday}</span>
                     )}
                   </div>
                   <div data-chip-list className={`w-full space-y-[3px] overflow-x-clip ${CHIP_FONT} ${inMonth ? '' : 'opacity-40'}`}>
@@ -179,11 +179,11 @@ export default function MonthGrid({
                       <div key={chip.key} title={chip.title}
                         className={`w-full flex items-center gap-1 ${CHIP_LINE} px-0.5 sm:px-1.5 rounded-[4px] font-medium ${
                           chip.kind === 'todo'
-                            ? (chip.done ? 'text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-100')
+                            ? (chip.done ? 'text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100')
                             : chip.kind === 'dday'
                               ? 'bg-leaf-100 text-leaf-800 dark:bg-leaf-900/60 dark:text-leaf-100'
                               : chip.done
-                                ? 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500'
+                                ? 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
                                 : 'bg-blue-50 text-blue-800 dark:bg-blue-900/50 dark:text-blue-100'
                         }`}
                       >
@@ -202,7 +202,7 @@ export default function MonthGrid({
                         {/* 할 일이 여러 개 묶인 줄은 끝낸 개수를 같이 (다 끝내면 줄이 그어지고 숫자는 빠짐).
                             폰 칸은 너무 좁아서 숫자가 이름을 가리므로 태블릿·컴퓨터에서만 */}
                         {chip.kind === 'todo' && !chip.done && (chip.total ?? 0) > 1 && (
-                          <span className="hidden sm:inline flex-shrink-0 ml-auto pl-0.5 text-11px tabular-nums font-normal text-gray-400 dark:text-gray-500">{chip.doneCount}/{chip.total}</span>
+                          <span className="hidden sm:inline flex-shrink-0 ml-auto pl-0.5 text-11px tabular-nums font-normal text-gray-500 dark:text-gray-400">{chip.doneCount}/{chip.total}</span>
                         )}
                       </div>
                     ))}
@@ -232,7 +232,7 @@ export default function MonthGrid({
                         className={`absolute flex items-center ${CHIP_FONT} ${CHIP_LINE} px-1.5 font-semibold whitespace-nowrap overflow-hidden ${
                           roundLeft ? 'rounded-l-[4px]' : ''} ${roundRight ? 'rounded-r-[4px]' : ''} ${inMonth ? '' : 'opacity-40'} ${
                           s.completed
-                            ? 'bg-gray-100 text-gray-400 line-through dark:bg-gray-800 dark:text-gray-500'
+                            ? 'bg-gray-100 text-gray-500 line-through dark:bg-gray-800 dark:text-gray-400'
                             : 'bg-blue-100 text-blue-900 dark:bg-blue-800/70 dark:text-blue-50'
                         }`}
                         style={{

@@ -37,11 +37,11 @@ export default function DeleteAccountModal({ onClose }: { onClose: () => void })
       className="modal-overlay"
       onClick={handleBackdrop}
     >
-      <div className="modal-panel max-w-sm">
+      <div role="dialog" aria-modal="true" aria-label="계정 삭제" className="modal-panel max-w-sm">
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-semibold text-red-600 dark:text-red-400">계정 삭제</h2>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -59,6 +59,8 @@ export default function DeleteAccountModal({ onClose }: { onClose: () => void })
           </p>
           <input
             type="text"
+            aria-label={`확인 문구 입력: ${CONFIRM_TEXT}`}
+            autoComplete="off"
             value={confirmInput}
             onChange={e => setConfirmInput(e.target.value)}
             placeholder={CONFIRM_TEXT}

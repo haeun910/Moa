@@ -63,6 +63,7 @@ export default function DDayModal({ dday, onClose, onCreated }: { dday?: DDay; o
   return (
     <div className="modal-overlay" onClick={handleBackdrop}>
       <div
+        role="dialog" aria-modal="true" aria-label={isEdit ? 'D-Day 수정' : 'D-Day 추가'}
         className="modal-panel max-w-sm"
         onClick={e => e.stopPropagation()}
       >
@@ -72,7 +73,7 @@ export default function DDayModal({ dday, onClose, onCreated }: { dday?: DDay; o
             <h2 className="text-base font-bold text-gray-900 dark:text-white">{isEdit ? 'D-Day 수정' : 'D-Day 추가'}</h2>
           </div>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={17} />
           </button>
         </div>
@@ -103,7 +104,7 @@ export default function DDayModal({ dday, onClose, onCreated }: { dday?: DDay; o
                   {planned.length ? `준비할 일 ${progress.total}개 중 ${progress.done}개 끝냈어요` : '이날까지 할 일을 날짜별로 나눠 드려요'}
                 </span>
               </span>
-              <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />
+              <ChevronRight size={16} className="text-gray-500 dark:text-gray-400 flex-shrink-0" />
             </button>
           )}
           {confirmDelete && planned.length > 0 && (

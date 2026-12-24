@@ -102,9 +102,14 @@ html {
   }
   /* 손가락으로 누르는 기기: 작은 버튼은 보이는 크기는 그대로 두고 눌리는 영역만 44px로 넓힘 */
   @media (pointer: coarse) {
-    .btn-icon, .row-action { position: relative; }
+    .btn-icon, .row-action, .btn-primary, .btn-secondary, .tap-wide, .tap-tall { position: relative; }
     .btn-icon::after { content: ''; position: absolute; inset: -6px; }
     .row-action::after { content: ''; position: absolute; inset: -10px -2px; }
+    /* 높이 32px짜리 글자 버튼: 위아래로만 넓힘 (옆 버튼과 겹치지 않게) */
+    .btn-primary::after, .btn-secondary::after { content: ''; position: absolute; inset: -6px 0; }
+    /* 작은 체크·삭제 버튼: 사방으로 / 글자 링크: 위아래로 */
+    .tap-wide::after { content: ''; position: absolute; inset: -12px; }
+    .tap-tall::after { content: ''; position: absolute; inset: -10px -4px; }
   }
   /* ── 폰 화면 공통 (빠른 추가 시트, 새 홈, 날짜 시트) ── */
   /* 고르기 칩: 날짜·카테고리 */
@@ -180,7 +185,7 @@ html {
   .md ol { @apply list-decimal pl-[1.5em]; }
   .md li { margin: 0.15em 0; }
   .md li > ul, .md li > ol { margin: 0.15em 0 0.2em; }
-  .md li::marker { @apply text-gray-400 dark:text-gray-500; }
+  .md li::marker { @apply text-gray-500 dark:text-gray-400; }
   .md li.task-list-item { list-style: none; position: relative; }
   .md ul.contains-task-list { @apply pl-[1.6em]; }
   .md li.task-list-item > input[type='checkbox'],
@@ -190,6 +195,13 @@ html {
   .md input[type='checkbox'] {
     @apply appearance-none w-[1.1em] h-[1.1em] rounded-[0.32em] border-[1.5px] border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 cursor-pointer transition-colors align-[-0.15em];
   }
+  /* 손가락으로 누르는 기기: 체크 상자는 입력 요소라 눌리는 영역만 넓힐 수 없어서 상자 자체를 키움 */
+  @media (pointer: coarse) {
+    .md input[type='checkbox'] { width: 1.4em; height: 1.4em; }
+    .md ul.contains-task-list { padding-left: 2em; }
+    .md li.task-list-item > input[type='checkbox'],
+    .md li.task-list-item > p > input[type='checkbox'] { left: -2em; top: 0.08em; }
+  }
   .md input[type='checkbox']:hover { @apply border-leaf-500; }
   .md input[type='checkbox']:checked {
     @apply bg-leaf-500 border-leaf-500;
@@ -197,12 +209,12 @@ html {
     background-size: 100% 100%;
   }
   .md input[type='checkbox']:focus-visible { @apply outline-none ring-2 ring-leaf-500/50 ring-offset-1; }
-  .md li.is-done { @apply text-gray-400 dark:text-gray-500 line-through decoration-gray-300 dark:decoration-gray-600; }
+  .md li.is-done { @apply text-gray-500 dark:text-gray-400 line-through decoration-gray-300 dark:decoration-gray-600; }
   .md a {
     @apply text-leaf-700 dark:text-leaf-400 font-medium underline decoration-leaf-300 dark:decoration-leaf-700 underline-offset-[3px] hover:decoration-leaf-600 dark:hover:decoration-leaf-400 break-all;
   }
   .md strong { @apply font-bold text-gray-900 dark:text-white; }
-  .md del { @apply text-gray-400 dark:text-gray-500; }
+  .md del { @apply text-gray-500 dark:text-gray-400; }
   .md blockquote {
     @apply border-l-[3px] border-gray-200 dark:border-gray-700 pl-3.5 text-gray-600 dark:text-gray-300;
   }

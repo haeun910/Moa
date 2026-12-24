@@ -46,7 +46,7 @@ export async function getPushSubscription(): Promise<PushSubscription | null> {
 
 export async function enablePush(): Promise<void> {
   if (!isPushSupported()) throw new Error('이 브라우저는 알림을 지원하지 않아요.');
-  if (!isPushConfigured) throw new Error('알림 서버 설정(VAPID 키)이 아직 안 되어 있어요.');
+  if (!isPushConfigured) throw new Error('지금은 알림을 사용할 수 없어요.');
 
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('알림 권한이 허용되지 않았어요. 브라우저 설정에서 허용해주세요.');

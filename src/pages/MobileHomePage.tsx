@@ -305,12 +305,12 @@ export default function MobileHomePage() {
                   <button type="button" onClick={() => { void toggleMonthlyGoal(g.id); }} aria-pressed={g.completed}
                     aria-label={`${g.title} ${g.completed ? '완료 취소' : '완료 처리'}`}
                     className="flex-shrink-0 w-11 h-11 -ml-2.5 -mr-2 flex items-center justify-center active:scale-90 transition-transform">
-                    <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${g.completed ? 'bg-leaf-600 border-leaf-600 text-white' : 'border-gray-300 dark:border-gray-600'}`}>
+                    <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${g.completed ? 'bg-leaf-600 border-leaf-600 text-white' : 'border-gray-400 dark:border-gray-500'}`}>
                       {g.completed && <Check size={14} strokeWidth={3.2} />}
                     </span>
                   </button>
                   <button type="button" onClick={() => setGoalModal(g)} aria-label={`${g.title} 고치기`}
-                    className={`flex-1 min-w-0 min-h-[52px] flex items-center text-left text-base ${g.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>
+                    className={`flex-1 min-w-0 min-h-[52px] flex items-center text-left text-base ${g.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>
                     <span className="min-w-0 break-words">{g.title}</span>
                   </button>
                 </li>
@@ -341,7 +341,7 @@ function EmptyLink({ title, sub, onClick, tone }: { title: string; sub: string; 
         <span className={`block text-15px font-bold ${tone === 'amber' ? 'text-amber-800 dark:text-amber-300' : 'text-gray-900 dark:text-white'}`}>{title}</span>
         <span className="block text-13px text-gray-500 dark:text-gray-400">{sub}</span>
       </span>
-      <ChevronRight size={18} className="flex-shrink-0 text-gray-400" />
+      <ChevronRight size={18} className="flex-shrink-0 text-gray-500 dark:text-gray-400" />
     </button>
   );
 }

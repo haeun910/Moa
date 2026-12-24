@@ -14,6 +14,8 @@
 // 12) 월 달력 칸: 칸이 넉넉하면 4줄보다 많이 보이고, 숨긴 카테고리 할 일은 칸에서도 빠지며, 묶음에 끝낸 개수가 보이는지
 // 13) PC 미니 창: 사이드바 "미니 창"으로 오늘 할 일 창이 뜨고, 거기서 체크·추가하면 본 창과 저장에 같이 반영되는지, 눌러서 미니 창 안에서 편집되는지
 // 14) 달력 할 일 배치: 저장소 할 일을 날짜 칸으로 끌어다 놓기·눌러서 놓기·되돌리기가 저장되는지, 반복은 빠지는지, 좁은 화면에서는 숨는지
+// 16) 미니 창: '안 하기'로 정리한 할 일의 체크 칸을 누르면 완료가 아니라 다시 할 일로 돌아오는지
+// 19) 폰: 뒤로 가기가 전 화면으로 가는지, 긴 메모가 쓰는 중에 스크롤되고 쓰자마자 새로 고쳐도 저장되는지
 //
 // 실행: npm run test:e2e   (먼저 테스트용 빌드를 만들고 미리보기 서버를 띄움)
 // ============================================================
@@ -981,6 +983,56 @@ try {
       fail(`미니 창 안 하기 취소 (${e.message})`);
     }
     if (errors.length) fail(`미니 창(안 하기)에서 오류: ${errors.join(' / ')}`);
+    await context.close();
+  }
+
+  // 19) 폰: 화면을 옮겨 다닌 뒤 뒤로 가기는 전 화면으로, 긴 메모는 쓰는 중에도 스크롤되고, 쓰자마자 새로 고쳐도 남음
+  {
+    const { context, page, errors } = await loggedInContext({ viewport: { width: 390, height: 844 } });
+    const noteWrites = [];
+    const savedNotes = []; // 새로 고친 뒤에도 만든 메모가 서버에 있는 것처럼 돌려줌
+    await page.route(`${SUPABASE}/rest/v1/notes**`, route => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ json: Number(new URL(req.url()).searchParams.get('offset') ?? 0) ? [] : savedNotes });
+      noteWrites.push(`${req.method()} ${req.postData() ?? ''}`);
+      if (req.method() !== 'POST') return route.fulfill({ status: 204, body: '' });
+      const made = { created_at: new Date().toISOString(), updated_at: new Date().toISOString(), folder_id: null, pinned: false, ...JSON.parse(req.postData() ?? '{}') };
+      savedNotes.push(made);
+      return route.fulfill({ json: (req.headers()['accept'] ?? '').includes('vnd.pgrst.object') ? made : [made] });
+    });
+    await page.goto(BASE);
+    try {
+      const nav = page.getByRole('navigation', { name: '주요 메뉴' }).last();
+      await nav.getByRole('button', { name: '달력', exact: true }).click({ timeout: 15000 });
+      await nav.getByRole('button', { name: '메모', exact: true }).click();
+      await page.getByRole('button', { name: '새 메모' }).first().waitFor({ timeout: 5000 });
+      await nav.getByRole('button', { name: '설정', exact: true }).click();
+      await page.getByRole('heading', { name: '설정' }).first().waitFor({ timeout: 5000 });
+      await page.goBack();
+      await page.getByRole('button', { name: '새 메모' }).first().waitFor({ timeout: 3000 });
+      if (!page.url().startsWith(BASE)) throw new Error('뒤로 가기에 앱 밖으로 나감');
+
+      await page.getByRole('button', { name: '새 메모' }).first().click();
+      const area = page.locator('textarea').last();
+      await area.fill(Array.from({ length: 70 }, (_, i) => `줄 ${i + 1} 긴 메모 테스트`).join('\n'));
+      const size = await area.evaluate(el => { const box = el.closest('.overflow-y-auto'); return { area: el.clientHeight, text: el.scrollHeight, box: box.clientHeight, all: box.scrollHeight }; });
+      if (size.area < size.text - 2 || size.all <= size.box) throw new Error(`입력칸이 글 길이만큼 커지지 않음 (${JSON.stringify(size)})`);
+      await page.mouse.move(195, 500);
+      await page.mouse.wheel(0, 500);
+      await page.waitForTimeout(300);
+      if (await area.evaluate(el => el.closest('.overflow-y-auto').scrollTop) < 100) throw new Error('쓰는 중에 스크롤되지 않음');
+
+      for (let i = 0; i < 30 && !noteWrites.some(w => w.startsWith('POST')); i++) await page.waitForTimeout(100);
+      await area.press('Control+End');
+      await page.keyboard.type(' 마지막 글자');
+      await page.reload(); // 자동 저장(0.6초)을 기다리지 않고 바로 새로 고침
+      for (let i = 0; i < 50 && !noteWrites.some(w => w.includes('마지막 글자')); i++) await page.waitForTimeout(100);
+      if (!noteWrites.some(w => w.includes('마지막 글자'))) throw new Error('새로 고치기 직전에 쓴 글이 저장되지 않음');
+      console.log('✅ 폰: 뒤로 가기는 전 화면으로, 긴 메모는 쓰는 중에도 스크롤되고, 쓰자마자 새로 고쳐도 저장됨');
+    } catch (e) {
+      fail(`폰 뒤로 가기·긴 메모 (${e.message})`);
+    }
+    if (errors.length) fail(`폰 메모 화면에서 오류: ${errors.join(' / ')}`);
     await context.close();
   }
 

@@ -13,6 +13,7 @@ import { snapshotKey } from '../lib/offlineData';
 import { reportError } from '../lib/monitoring';
 import { createSerialWriter } from '../lib/serialWrites';
 import { pushBackLayer } from '../lib/backStack';
+import { dropNoteDraft, noteDraftAction, readNoteDraft } from '../lib/noteDraft';
 import { restoreLeftoverDelete, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
 import { timeRangeEnd } from '../lib/timeRange';
 import { DAY_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanToRange } from '../lib/timebox';
@@ -474,7 +475,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setTodos(rawTodos.map(toTodo));
         setCategories(rawCats.map(toCategory));
         setSubcategories(rawSubcats.map(toSubcategory));
-        setNotes(rawNotes.map(toNote));
+        // 메모를 쓰다가 창을 닫아 서버에 닿지 못한 마지막 내용이 있으면 마저 저장
+        const loadedNotes = await finishNoteDraft(userId, rawNotes.map(toNote));
+        if (cancelled) return;
+        setNotes(loadedNotes);
         setNoteFolders(rawNoteFolders.map(toNoteFolder));
         setMonthlyGoals(rawGoals.map(toMonthlyGoal));
         setDDays(rawDDays.map(toDDay));
@@ -570,7 +574,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     navigator.serviceWorker.addEventListener('message', handleMessage);
     return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
-  }, []);
+  }, [setCurrentScreen]);
 
   // ── Realtime 구독 ────────────────────────────────────────
   useEffect(() => {
@@ -1354,6 +1358,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AppContext.Provider>
   );
+}
+
+// 메모를 쓰다가 창이 닫혀 서버에 닿지 못한 마지막 내용(noteDraft.ts)을 마저 저장하고, 반영된 메모 목록을 돌려줌.
+// 실패하면 적어 둔 것을 그대로 두어 다음에 다시 시도함
+async function finishNoteDraft(userId: string, notes: Note[]): Promise<Note[]> {
+  const draft = readNoteDraft(userId);
+  if (!draft) return notes;
+  try {
+    const action = noteDraftAction(draft, notes);
+    let next = notes;
+    if (action.kind === 'update') {
+      await db.updateNote(action.id, { title: draft.title, content: draft.content });
+      const updatedAt = new Date().toISOString();
+      next = notes.map(n => n.id === action.id ? { ...n, title: draft.title, content: draft.content, updatedAt } : n);
+    } else if (action.kind === 'create') {
+      next = [toNote(await db.createNote(userId, draft.title, draft.content, draft.folderId)), ...notes];
+    }
+    dropNoteDraft();
+    return next;
+  } catch (err) {
+    if (!isNetworkError(err)) reportError(err, 'note draft');
+    return notes;
+  }
 }
 
 // 지난번에 "되돌리기"를 기다리다 앱이 닫혀 끝내지 못한 삭제를 마저 함.

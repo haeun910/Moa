@@ -143,7 +143,7 @@ function Segmented<T extends string>({ options, value, onChange }: { options: { 
     <div className="p-3"><div role="radiogroup" className="grid gap-0.5 p-0.5 rounded-lg bg-gray-100 dark:bg-gray-800" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map(({ value: v, label, Icon }) => (
         <button key={v} onClick={() => onChange(v)} role="radio" aria-checked={value === v}
-          className={`flex items-center justify-center gap-1.5 h-8 rounded-md text-13px transition-all ${
+          className={`flex items-center justify-center gap-1.5 h-8 touch:h-10 rounded-md text-13px transition-all ${
             value === v
               ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-semibold shadow-sm'
               : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 font-medium'
@@ -162,7 +162,7 @@ const PUSH_DESC: Record<PushState, string> = {
   denied: '알림이 차단되어 있어요. 브라우저(앱) 설정에서 알림을 허용해주세요',
   unsupported: '이 브라우저는 알림을 지원하지 않아요',
   'ios-needs-install': '아이폰·아이패드는 홈 화면에 앱을 설치한 뒤 켤 수 있어요',
-  'not-configured': '알림 서버 설정이 아직 안 되어 있어요 (README 참고)',
+  'not-configured': '지금은 알림을 사용할 수 없어요',
 };
 
 // 알림 (웹 푸시): 할 일·일정 미리 알림, 타임박스 시작 알림 - 기기마다 따로 켜고 끔
@@ -334,9 +334,9 @@ export default function SettingsPage() {
                         : [...settings.hiddenCategoryIds, cat.id],
                     })}
                     aria-pressed={!hidden}
-                    className={`flex items-center gap-1.5 h-8 px-3 rounded-full border text-13px font-medium transition-all ${
+                    className={`flex items-center gap-1.5 h-8 touch:h-10 px-3 rounded-full border text-13px font-medium transition-all ${
                       hidden
-                        ? 'border-dashed border-gray-300 dark:border-gray-700 text-gray-400 line-through'
+                        ? 'border-dashed border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 line-through'
                         : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-900'
                     }`}>
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color, opacity: hidden ? 0.4 : 1 }} />

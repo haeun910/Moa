@@ -5,6 +5,8 @@ import { ChevronLeft, Pin, PinOff, Trash2, Folder, Check, PenLine } from 'lucide
 import { format } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import { dropNoteDraft, keepNoteDraft } from '../lib/noteDraft';
 import type { Note } from '../types';
 import { LIMITS } from '../lib/limits';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -86,6 +88,9 @@ function caretTop(ta: HTMLTextAreaElement, pos: number): number {
 // 메모 편집기: 쓰는 대로 자동 저장 (저장 버튼 없음). PC에서는 오른쪽 칸, 휴대폰에서는 전체 화면으로 사용
 export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, onDeleted, fullscreen }: Props) {
   const { noteFolders, addNote, updateNote, deleteNote } = useApp();
+  const { user } = useAuth();
+  const userIdRef = useRef(user?.id);
+  userIdRef.current = user?.id;
   const [title, setTitle] = useState(note?.title ?? '');
   const [content, setContent] = useState(note?.content ?? '');
   const [folderId, setFolderId] = useState<string | null>(note?.folderId ?? defaultFolderId);
@@ -136,6 +141,8 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       } else {
         await updateNote(idRef.current, { title: t, content: c });
       }
+      // 서버에 닿았으니 떠날 때 적어 둔 것은 필요 없음 (그사이 더 썼으면 그대로 둠)
+      if (!dirtyRef.current) dropNoteDraft();
       setStatus('saved');
     } catch {
       // 실패 알림은 공통 처리(AppContext)에서 띄움. 다음 입력 때 다시 저장 시도
@@ -159,6 +166,12 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
   useEffect(() => {
     function saveNow() {
       if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      // 창이 닫히면 서버 저장이 끝나기 전에 끊길 수 있어서, 이 기기에 먼저 적어 둠 (다음에 열 때 마저 저장)
+      const userId = userIdRef.current;
+      if (dirtyRef.current && userId) {
+        const { title, content, folderId } = latest.current;
+        keepNoteDraft({ userId, id: idRef.current, title, content, folderId, at: Date.now() });
+      }
       void saveRef.current();
     }
     function onVisibility() { if (document.visibilityState === 'hidden') saveNow(); }
@@ -297,48 +310,48 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       {/* 도구 줄 */}
       <div className="flex-shrink-0 flex items-center gap-2 px-3 sm:px-5 h-14 border-b border-gray-100 dark:border-gray-800">
         {onClose && (
-          <button onClick={onClose} className="flex items-center gap-0.5 -ml-1 pr-2 text-sm font-medium text-leaf-600 dark:text-leaf-400">
+          <button onClick={onClose} className="flex items-center gap-0.5 min-h-[44px] -ml-1 pr-2 text-sm font-medium text-leaf-600 dark:text-leaf-400">
             <ChevronLeft size={20} /> 메모
           </button>
         )}
         <div className="relative flex items-center">
-          <Folder size={14} className="absolute left-2.5 text-gray-400 pointer-events-none" />
+          <Folder size={14} className="absolute left-2.5 text-gray-500 dark:text-gray-400 pointer-events-none" />
           <select
             value={folderId ?? ''}
             onChange={e => changeFolder(e.target.value || null)}
             aria-label="폴더"
-            className="pl-8 pr-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-xs font-medium text-gray-600 dark:text-gray-300 border-0 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 max-w-[140px] truncate cursor-pointer"
+            className="pl-8 pr-3 py-1.5 touch:py-2.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-xs touch:text-13px font-medium text-gray-600 dark:text-gray-300 border-0 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 max-w-[140px] truncate cursor-pointer"
           >
             <option value="">폴더 없음</option>
             {noteFolders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
-        <span className="flex-1 min-w-0 text-11px text-gray-400 truncate text-right sm:text-left">
+        <span className="flex-1 min-w-0 text-11px text-gray-500 dark:text-gray-400 truncate text-right sm:text-left">
           {status === 'saving' ? '저장 중...' : status === 'saved' ? <span className="inline-flex items-center gap-0.5"><Check size={11} />저장됨</span> : ''}
         </span>
         {mode === 'edit' ? (
           <button onClick={finishEditing} title="꾸며진 모양으로 보기"
-            className="h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+            className="tap-tall h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
             <Check size={15} />완료
           </button>
         ) : (
           <button onClick={() => startEditing(content.length)} title="고치기"
-            className="h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+            className="tap-tall h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
             <PenLine size={15} />편집
           </button>
         )}
         <button onClick={togglePin} aria-label={pinned ? '고정 해제' : '맨 위에 고정'} title={pinned ? '고정 해제' : '맨 위에 고정'}
-          className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${pinned ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
+          className={`tap-tall w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${pinned ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
           {pinned ? <PinOff size={16} /> : <Pin size={16} />}
         </button>
         {confirmDelete ? (
           <div className="flex items-center gap-1">
-            <button onClick={() => setConfirmDelete(false)} className="px-2 py-1.5 rounded-lg text-xs text-gray-500 bg-gray-100 dark:bg-gray-800">취소</button>
+            <button onClick={() => setConfirmDelete(false)} className="px-2 py-1.5 rounded-lg text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800">취소</button>
             <button onClick={handleDelete} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-red-500">삭제</button>
           </div>
         ) : (
           <button onClick={() => setConfirmDelete(true)} aria-label="메모 삭제" title="메모 삭제"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+            className="tap-tall w-8 h-8 rounded-lg flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
             <Trash2 size={16} />
           </button>
         )}
@@ -354,7 +367,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       {/* 본문 */}
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
         <div className="max-w-3xl mx-auto px-5 sm:px-8 py-5 flex flex-col min-h-full">
-          <p className="text-11px text-gray-400 dark:text-gray-500 text-center mb-3">{updatedLabel}</p>
+          <p className="text-11px text-gray-500 dark:text-gray-400 text-center mb-3">{updatedLabel}</p>
           <input maxLength={LIMITS.title}
             ref={titleRef}
             value={title}

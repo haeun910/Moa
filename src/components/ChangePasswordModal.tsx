@@ -41,11 +41,11 @@ export default function ChangePasswordModal({ onClose, recovery = false }: { onC
       className="modal-overlay"
       onClick={handleBackdrop}
     >
-      <div className="modal-panel max-w-sm">
+      <div role="dialog" aria-modal="true" aria-label={recovery ? '새 비밀번호 설정' : '비밀번호 변경'} className="modal-panel max-w-sm">
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">{recovery ? '새 비밀번호 설정' : '비밀번호 변경'}</h2>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -54,7 +54,7 @@ export default function ChangePasswordModal({ onClose, recovery = false }: { onC
           {done ? (
             <div className="text-center py-4">
               <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">비밀번호가 변경되었습니다</p>
-              <p className="text-xs text-gray-400 dark:text-gray-500 mb-4">다음 로그인부터 새 비밀번호를 사용해주세요.</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">다음 로그인부터 새 비밀번호를 사용해주세요.</p>
               <button onClick={onClose}
                 className="w-full py-2.5 rounded-lg bg-leaf-600 hover:bg-leaf-700 text-white text-sm font-semibold transition-colors">
                 확인
@@ -69,11 +69,13 @@ export default function ChangePasswordModal({ onClose, recovery = false }: { onC
               )}
               {!recovery && (
               <div>
-                  <label className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">현재 비밀번호</label>
+                  <label htmlFor="pw-current" className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">현재 비밀번호</label>
                   <div className="relative">
-                    <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
                     <input
+                      id="pw-current"
                       type="password"
+                      autoComplete="current-password"
                       autoFocus
                       value={current}
                       onChange={e => setCurrent(e.target.value)}
@@ -84,11 +86,13 @@ export default function ChangePasswordModal({ onClose, recovery = false }: { onC
                 </div>
               )}
               <div>
-                <label className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">새 비밀번호</label>
+                <label htmlFor="pw-new" className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">새 비밀번호</label>
                 <div className="relative">
-                  <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
                   <input
+                    id="pw-new"
                     type="password"
+                    autoComplete="new-password"
                     autoFocus={recovery}
                     value={password}
                     onChange={e => setPassword(e.target.value)}
@@ -98,11 +102,13 @@ export default function ChangePasswordModal({ onClose, recovery = false }: { onC
                 </div>
               </div>
               <div>
-                <label className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">새 비밀번호 확인</label>
+                <label htmlFor="pw-confirm" className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">새 비밀번호 확인</label>
                 <div className="relative">
-                  <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
                   <input
+                    id="pw-confirm"
                     type="password"
+                    autoComplete="new-password"
                     value={confirm}
                     onChange={e => setConfirm(e.target.value)}
                     placeholder="다시 입력"

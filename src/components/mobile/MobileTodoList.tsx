@@ -293,8 +293,8 @@ function CheckCircle({ todo, selected }: { todo: Todo; selected?: boolean }) {
     // 완료 체크는 둥근 네모, 고르기 표시는 동그라미
     <span className={`w-6 h-6 ${selected === undefined ? 'rounded-lg' : 'rounded-full'} border-2 flex items-center justify-center transition-colors ${
       filled ? 'bg-leaf-600 border-leaf-600 text-white'
-        : selected === undefined && todo.skipped ? 'bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600 text-gray-400'
-        : 'border-gray-300 dark:border-gray-600'}`}>
+        : selected === undefined && todo.skipped ? 'bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600 text-gray-500 dark:text-gray-400'
+        : 'border-gray-400 dark:border-gray-500'}`}>
       {filled ? <Check size={14} strokeWidth={3.2} /> : selected === undefined && todo.skipped ? <Minus size={14} strokeWidth={3} /> : null}
     </span>
   );
@@ -308,7 +308,7 @@ function RowText({ todo, category }: { todo: Todo; category?: Category }) {
   return (
     <>
       <span className="flex-1 min-w-0 py-2">
-        <span className={`block text-base leading-snug line-clamp-2 break-words ${done ? 'line-through decoration-gray-300 dark:decoration-gray-600 text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>
+        <span className={`block text-base leading-snug line-clamp-2 break-words ${done ? 'line-through decoration-gray-300 dark:decoration-gray-600 text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>
           {todo.title}
           {todo.skipped && <span className="ml-1.5 align-middle inline-flex items-center h-5 px-1.5 rounded text-11px font-semibold no-underline text-gray-500 bg-gray-100 dark:bg-gray-800 dark:text-gray-400">안 함</span>}
         </span>
@@ -317,7 +317,7 @@ function RowText({ todo, category }: { todo: Todo; category?: Category }) {
         )}
       </span>
       {todo.startTime && (
-        <span className={`flex-shrink-0 text-13px font-semibold tabular-nums ${done ? 'text-gray-400 dark:text-gray-500' : 'text-leaf-600 dark:text-leaf-400'}`}>{timeRangeLabel(todo.startTime, todo.endTime)}</span>
+        <span className={`flex-shrink-0 text-13px font-semibold tabular-nums ${done ? 'text-gray-500 dark:text-gray-400' : 'text-leaf-600 dark:text-leaf-400'}`}>{timeRangeLabel(todo.startTime, todo.endTime)}</span>
       )}
       {category && (
         <span className="flex-shrink-0 max-w-[30%] flex items-center gap-1.5 text-12px text-gray-500 dark:text-gray-400">
@@ -485,7 +485,7 @@ function SelectRow({ todo, category, selected, canSort, onToggle }: {
       </button>
       {canSort && (
         <span {...attributes} {...listeners} aria-label={`${todo.title} 순서 바꾸기`}
-          className="flex-shrink-0 w-8 h-11 -mr-2 flex items-center justify-center text-gray-400 touch-none cursor-grab active:cursor-grabbing">
+          className="flex-shrink-0 w-8 h-11 -mr-2 flex items-center justify-center text-gray-500 dark:text-gray-400 touch-none cursor-grab active:cursor-grabbing">
           <GripVertical size={18} />
         </span>
       )}

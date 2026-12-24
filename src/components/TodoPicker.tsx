@@ -63,7 +63,7 @@ export default function TodoPicker({ rangeFrom, rangeTo, rangeLabel, onPick, onD
       >
         <span className="flex-1 min-w-0 text-13px text-gray-800 dark:text-gray-100 truncate">{todo.title}</span>
         {showDate && (
-          <span className="flex-shrink-0 text-10.5px tabular-nums text-gray-400">
+          <span className="flex-shrink-0 text-10.5px tabular-nums text-gray-500 dark:text-gray-400">
             {format(parseISO(todo.date!), 'E d', { locale: ko })}
           </span>
         )}
@@ -81,7 +81,7 @@ export default function TodoPicker({ rangeFrom, rangeTo, rangeLabel, onPick, onD
       <div className="flex-shrink-0 flex p-0.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-13px font-medium" role="tablist">
         {([['range', rangeLabel], ['storage', '저장소']] as const).map(([value, label]) => (
           <button key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}
-            className={`flex-1 h-7 rounded-md transition-all ${
+            className={`flex-1 h-7 touch:h-10 rounded-md transition-all ${
               tab === value
                 ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm font-semibold'
                 : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
@@ -92,14 +92,14 @@ export default function TodoPicker({ rangeFrom, rangeTo, rangeLabel, onPick, onD
       </div>
 
       <label className="flex-shrink-0 mt-2 flex items-center gap-2 h-8 px-2.5 rounded-lg bg-white dark:bg-gray-800/60 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 focus-within:ring-2 focus-within:ring-leaf-500">
-        <Search size={13} className="text-gray-400 flex-shrink-0" />
+        <Search size={13} className="text-gray-500 dark:text-gray-400 flex-shrink-0" />
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder="할 일 검색"
           className="flex-1 min-w-0 bg-transparent text-13px text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none" />
       </label>
 
       <div className={`mt-2 flex-1 min-h-0 overflow-y-auto scrollbar-thin -mx-1 px-1 ${compact ? 'max-h-56' : ''}`}>
         {list.length === 0 ? (
-          <p className="text-13px text-gray-400 dark:text-gray-500 text-center py-6">
+          <p className="text-13px text-gray-500 dark:text-gray-400 text-center py-6">
             {q ? '찾는 할 일이 없어요' : tab === 'storage' ? '저장소가 비어 있어요' : `${rangeLabel} 남은 할 일이 없어요`}
           </p>
         ) : (

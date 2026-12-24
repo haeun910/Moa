@@ -65,15 +65,15 @@ function SortableSubcategoryRow({
   return (
     <div ref={setNodeRef} style={style} className={isDragging ? 'opacity-50' : ''}>
     <div className="flex items-center gap-2 py-1">
-      <span {...listeners} {...attributes} className="text-gray-300 dark:text-gray-600 cursor-grab active:cursor-grabbing touch-none flex-shrink-0">
+      <span {...listeners} {...attributes} aria-label="순서 바꾸기" className="relative touch:after:absolute touch:after:-inset-3 touch:after:content-[''] text-gray-400 dark:text-gray-500 cursor-grab active:cursor-grabbing touch-none flex-shrink-0">
         <GripVertical size={13} />
       </span>
       <span className="flex-1 min-w-0">
         <span className="block text-sm text-gray-600 dark:text-gray-300 truncate">{sc.name}</span>
-        {sc.notes && <span className="block text-11px text-gray-400 dark:text-gray-500 whitespace-pre-line break-words line-clamp-3">{sc.notes}</span>}
+        {sc.notes && <span className="block text-11px text-gray-500 dark:text-gray-400 whitespace-pre-line break-words line-clamp-3">{sc.notes}</span>}
       </span>
       <button onClick={onStartEdit} aria-label={`${sc.name} 편집`}
-        className="text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
+        className="text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
         <Edit2 size={12} />
       </button>
       {confirmDelete ? (
@@ -83,7 +83,7 @@ function SortableSubcategoryRow({
         </div>
       ) : (
         <button onClick={onDelete} aria-label={`${sc.name} 삭제`}
-          className="text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
+          className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
           <Trash2 size={12} />
         </button>
       )}
@@ -146,7 +146,7 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
   return (
     <div className="pl-9 pr-2 pb-3 space-y-1.5">
       {list.length === 0 && !adding && (
-        <p className="text-xs text-gray-400 dark:text-gray-600 py-1">하위카테고리가 없어요</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 py-1">하위카테고리가 없어요</p>
       )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={list.map(s => s.id)} strategy={verticalListSortingStrategy}>
@@ -186,7 +186,7 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
         </div>
       ) : (
         <button onClick={() => setAdding(true)}
-          className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500 hover:text-leaf-500 dark:hover:text-leaf-400 transition-colors pt-0.5">
+          className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-leaf-500 dark:hover:text-leaf-400 transition-colors pt-0.5">
           <Plus size={12} />
           하위카테고리 추가
         </button>
@@ -278,8 +278,8 @@ function SortableCategoryItem({
         <div className="flex items-center gap-3">
           {/* 드래그 핸들 */}
           <span
-            {...listeners} {...attributes}
-            className="text-gray-300 dark:text-gray-600 cursor-grab active:cursor-grabbing touch-none flex-shrink-0"
+            {...listeners} {...attributes} aria-label={`${cat.name} 순서 바꾸기`}
+            className="relative touch:after:absolute touch:after:-inset-3 touch:after:content-[''] text-gray-400 dark:text-gray-500 cursor-grab active:cursor-grabbing touch-none flex-shrink-0"
           >
             <GripVertical size={15} />
           </span>
@@ -287,21 +287,21 @@ function SortableCategoryItem({
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{cat.name}</span>
             {cat.description && (
-              <span className="block text-11px text-gray-400 dark:text-gray-500 whitespace-pre-line break-words line-clamp-3">{cat.description}</span>
+              <span className="block text-11px text-gray-500 dark:text-gray-400 whitespace-pre-line break-words line-clamp-3">{cat.description}</span>
             )}
           </span>
           {cat.isDefault && (
-            <span className="text-10px text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-md">기본</span>
+            <span className="text-10px text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-md">기본</span>
           )}
           <button onClick={() => setShowSubcats(v => !v)} aria-label="하위카테고리 관리" aria-expanded={showSubcats}
             title="하위카테고리 관리"
-            className="flex items-center gap-0.5 text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:py-3 touch:px-2 touch:-m-1">
+            className="flex items-center gap-0.5 text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:py-3 touch:px-2 touch:-m-1">
             <Layers size={13} />
             {subcatCount > 0 && <span className="text-10px font-semibold">{subcatCount}</span>}
             {showSubcats ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
           <button onClick={() => { onStartEdit(cat.id); onCancelDelete(); }} aria-label={`${cat.name} 편집`}
-            className="text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1">
+            className="text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1">
             <Edit2 size={14} />
           </button>
           {confirmDeleteId === cat.id ? (
@@ -313,7 +313,7 @@ function SortableCategoryItem({
             </div>
           ) : (
             <button onClick={() => onDelete(cat.id)} aria-label={`${cat.name} 삭제`}
-              className="text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1">
+              className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1">
               <Trash2 size={14} />
             </button>
           )}
@@ -442,7 +442,7 @@ export default function CategoryPage() {
           <SortableContext items={categories.map(c => c.id)} strategy={verticalListSortingStrategy}>
             <div className="rounded-xl surface overflow-hidden">
               {categories.length === 0 && (
-                <div className="px-4 py-8 text-center text-sm text-gray-400">카테고리가 없어요</div>
+                <div className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">카테고리가 없어요</div>
               )}
               {categories.map(cat => (
                 <SortableCategoryItem
@@ -467,7 +467,7 @@ export default function CategoryPage() {
           </SortableContext>
         </DndContext>
 
-        <p className="text-xs text-gray-400 dark:text-gray-600 text-center pt-2">
+        <p className="text-xs text-gray-500 dark:text-gray-400 text-center pt-2">
           순서를 바꾸려면 핸들을 드래그하세요
         </p>
       </div>

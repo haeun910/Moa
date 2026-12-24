@@ -175,20 +175,20 @@ export default function AuthPage({ onBackToLanding }: { onBackToLanding?: () => 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'signup' && (
               <div>
-                <label className={labelClass}>이름</label>
+                <label htmlFor="auth-name" className={labelClass}>이름</label>
                 <div className="relative">
-                  <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input type="text" value={displayName} onChange={e => setDisplayName(e.target.value)}
+                  <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+                  <input id="auth-name" name="name" type="text" autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)}
                     placeholder="홍길동" className={inputClass} />
                 </div>
               </div>
             )}
 
             <div>
-              <label className={labelClass}>이메일</label>
+              <label htmlFor="auth-email" className={labelClass}>이메일</label>
               <div className="relative">
-                <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+                <input id="auth-email" name="email" type="email" autoComplete={mode === 'signup' ? 'email' : 'username'} value={email} onChange={e => setEmail(e.target.value)}
                   placeholder="example@email.com" required className={inputClass} />
               </div>
             </div>
@@ -196,7 +196,7 @@ export default function AuthPage({ onBackToLanding }: { onBackToLanding?: () => 
             {mode !== 'forgot' && (
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-13px font-medium text-gray-700 dark:text-gray-300">비밀번호</label>
+                  <label htmlFor="auth-password" className="text-13px font-medium text-gray-700 dark:text-gray-300">비밀번호</label>
                   {mode === 'login' && (
                     <button type="button" onClick={() => { setMode('forgot'); reset(); }}
                       className="text-13px text-leaf-700 dark:text-leaf-400 hover:underline underline-offset-2 font-medium">
@@ -205,12 +205,13 @@ export default function AuthPage({ onBackToLanding }: { onBackToLanding?: () => 
                   )}
                 </div>
                 <div className="relative">
-                  <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
+                  <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+                  <input id="auth-password" name="password" type={showPw ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    value={password} onChange={e => setPassword(e.target.value)}
                     placeholder={mode === 'signup' ? '8자 이상' : '비밀번호'} required
                     className={inputClass + ' pr-10'} />
-                  <button type="button" onClick={() => setShowPw(v => !v)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors">
+                  <button type="button" onClick={() => setShowPw(v => !v)} aria-label={showPw ? '비밀번호 숨기기' : '비밀번호 보기'} aria-pressed={showPw}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors">
                     {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
@@ -241,7 +242,7 @@ export default function AuthPage({ onBackToLanding }: { onBackToLanding?: () => 
             <>
               <div className="flex items-center gap-3 my-5">
                 <div className="flex-1 h-px bg-gray-200 dark:bg-gray-800" />
-                <span className="text-xs text-gray-400">또는</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">또는</span>
                 <div className="flex-1 h-px bg-gray-200 dark:bg-gray-800" />
               </div>
 
@@ -267,14 +268,14 @@ export default function AuthPage({ onBackToLanding }: { onBackToLanding?: () => 
               >
                 {guestLoading ? '체험 준비 중…' : '가입 없이 둘러보기'}
               </button>
-              <p className="text-11.5px text-center text-gray-400 dark:text-gray-500 mt-1 leading-relaxed">
+              <p className="text-11.5px text-center text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
                 이 기기에서만 쓰는 체험 계정이에요. 나중에 가입하면 적어 둔 내용이 그대로 옮겨져요. 30일 동안 쓰지 않으면 자동으로 지워져요.
               </p>
             </>
           )}
         </div>
 
-        <p className="text-xs text-gray-400 dark:text-gray-500 mt-8 leading-relaxed">
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-8 leading-relaxed">
           계속하면{' '}
           <button type="button" onClick={() => setLegal('terms')} className="underline underline-offset-2 hover:text-gray-600 dark:hover:text-gray-300">이용약관</button>
           {' '}및{' '}
@@ -333,7 +334,7 @@ function BrandPanel() {
             </div>
             <div className="grid grid-cols-7 gap-y-1 text-center">
               {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
-                <span key={d} className={`text-9px font-semibold pb-1 ${i === 0 ? 'text-red-500/80' : i === 6 ? 'text-blue-500/80' : 'text-gray-400'}`}>{d}</span>
+                <span key={d} className={`text-9px font-semibold pb-1 ${i === 0 ? 'text-red-500/80' : i === 6 ? 'text-blue-500/80' : 'text-gray-500 dark:text-gray-400'}`}>{d}</span>
               ))}
               {days.map(day => {
                 const key = format(day, 'yyyy-MM-dd');
@@ -354,7 +355,7 @@ function BrandPanel() {
           </div>
 
           <div className="absolute left-[220px] top-[120px] w-[250px] rounded-2xl bg-white text-gray-900 shadow-2xl p-4">
-            <p className="text-10px font-medium text-gray-500">{format(now, 'EEEE', { locale: ko })} <span className="text-leaf-600 font-semibold">오늘</span></p>
+            <p className="text-10px font-medium text-gray-500 dark:text-gray-400">{format(now, 'EEEE', { locale: ko })} <span className="text-leaf-600 font-semibold">오늘</span></p>
             <p className="text-15px font-bold tracking-[-0.03em] mb-2.5">{format(now, 'M월 d일', { locale: ko })}</p>
             <div className="h-1 rounded-full bg-gray-100 mb-3"><div className="h-full w-1/3 rounded-full bg-leaf-500" /></div>
             <div className="space-y-2">
@@ -364,7 +365,7 @@ function BrandPanel() {
                     style={t.done ? undefined : { borderColor: `${t.color}99` }}>
                     {t.done && <Check size={9} className="text-white" strokeWidth={3.5} />}
                   </span>
-                  <span className={`text-12px ${t.done ? 'line-through text-gray-400' : 'text-gray-800'}`}>{t.title}</span>
+                  <span className={`text-12px ${t.done ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800'}`}>{t.title}</span>
                 </div>
               ))}
             </div>

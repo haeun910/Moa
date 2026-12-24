@@ -36,7 +36,7 @@ export default function MobileDaySheet({ date, todos, schedules, ddays, holiday,
       footer={
         <div className="flex items-center gap-2.5 px-4 pt-2.5 border-t border-gray-100 dark:border-gray-800">
           <button type="button" onClick={() => openQuickAdd({ date })}
-            className="flex-1 min-w-0 min-h-[48px] px-4 rounded-2xl bg-gray-100 dark:bg-gray-800 text-base text-left text-gray-400 dark:text-gray-500 truncate">
+            className="flex-1 min-w-0 min-h-[48px] px-4 rounded-2xl bg-gray-100 dark:bg-gray-800 text-base text-left text-gray-500 dark:text-gray-400 truncate">
             {dateLabel}에 추가
           </button>
           <button type="button" onClick={() => openQuickAdd({ date })} aria-label={`${dateLabel}에 추가`}
