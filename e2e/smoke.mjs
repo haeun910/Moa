@@ -15,6 +15,7 @@
 // 13) PC 미니 창: 사이드바 "미니 창"으로 오늘 할 일 창이 뜨고, 거기서 체크·추가하면 본 창과 저장에 같이 반영되는지, 눌러서 미니 창 안에서 편집되는지
 // 14) 달력 할 일 배치: 저장소 할 일을 날짜 칸으로 끌어다 놓기·눌러서 놓기·되돌리기가 저장되는지, 반복은 빠지는지, 좁은 화면에서는 숨는지
 // 16) 미니 창: '안 하기'로 정리한 할 일의 체크 칸을 누르면 완료가 아니라 다시 할 일로 돌아오는지
+// 18) 저장소: 입력칸은 + 누른 곳에만, 빈 하위 카테고리·카테고리는 칩 한 줄, 칩으로 추가·끌어 옮기기, 묶음 안 순서 바꾸기
 // 22) 비밀번호: 이메일로 전환해 비밀번호가 없는 계정은 현재 비밀번호 없이 처음 정하고, 보통 계정은 재설정 메일을 받을 수 있는지. 빠른 추가는 닫았다 열어도 고르던 종류가 남는지
 // 19) 폰: 뒤로 가기가 전 화면으로 가는지, 긴 메모가 쓰는 중에 스크롤되고 쓰자마자 새로 고쳐도 저장되는지
 //
@@ -1120,6 +1121,94 @@ try {
       fail(`폰 뒤로 가기·긴 메모 (${e.message})`);
     }
     if (errors.length) fail(`폰 메모 화면에서 오류: ${errors.join(' / ')}`);
+    await context.close();
+  }
+
+  // 18) 저장소: 입력칸은 + 누른 곳에만 열리고, 빈 하위 카테고리·카테고리는 칩 한 줄, 칩으로 추가·끌어 옮기기, 묶음 안 순서 바꾸기
+  {
+    const { context, page, errors } = await loggedInContext({ viewport: { width: 1440, height: 2000 } });
+    const base = { user_id: USER_ID, completed: false, date: null, due_date: null, is_dday: false, start_time: null, notes: null, series_id: null, skipped: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+    const cats = [['c-school', '학교'], ['c-home', '집안일']].map(([id, name], i) => ({ id, user_id: USER_ID, name, color: '#4F73A8', description: null, is_default: false, sort_order: i, created_at: '2026-01-01T00:00:00Z' }));
+    const subs = [['s-paper', '논문'], ['s-class', '수업'], ['s-club', '동아리']].map(([id, name], i) => ({ id, user_id: USER_ID, category_id: 'c-school', name, sort_order: i, notes: null, created_at: '2026-01-01T00:00:00Z' }));
+    const rows = [
+      { ...base, id: 'r1', title: '관련 연구 정리', category_id: 'c-school', subcategory_id: 's-paper', sort_order: 1 },
+      { ...base, id: 'r2', title: '그래프 다시 그리기', category_id: 'c-school', subcategory_id: 's-paper', sort_order: 2 },
+      { ...base, id: 'r3', title: '초록 쓰기', category_id: 'c-school', subcategory_id: 's-paper', sort_order: 3 },
+      { ...base, id: 'r4', title: '학생증 재발급', category_id: 'c-school', subcategory_id: null, sort_order: 4 },
+    ];
+    const writes = [];
+    await page.route(`${SUPABASE}/rest/v1/**`, route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const table = url.pathname.replace('/rest/v1/', '');
+      if (req.method() !== 'GET') {
+        writes.push(`${req.method()} ${table} ${url.search} ${req.postData() ?? ''}`);
+        const body = JSON.parse(req.postData() || 'null');
+        return route.fulfill({ json: Array.isArray(body) ? body : body ? [body] : [] });
+      }
+      const first = !Number(url.searchParams.get('offset') ?? 0);
+      if (table === 'todos') return route.fulfill({ json: first ? rows : [] });
+      if (table === 'categories') return route.fulfill({ json: cats });
+      if (table === 'subcategories') return route.fulfill({ json: subs });
+      return route.fallback();
+    });
+    const wrote = async (test, what) => {
+      for (let i = 0; i < 30 && !writes.some(test); i++) await page.waitForTimeout(100);
+      if (!writes.some(test)) throw new Error(`${what} 저장 안 됨: ${writes.join(' | ')}`);
+    };
+    const dragTo = async (from, x, y) => {
+      const b = await from.boundingBox();
+      const left = (await page.locator('main h1', { hasText: '저장소' }).boundingBox()).x + 10; // 줄 왼쪽 끝 끌기 손잡이
+      await page.mouse.move(left, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(left + 5, b.y + b.height / 2 + 10, { steps: 5 });
+      await page.mouse.move(x, y, { steps: 20 });
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+    };
+    try {
+      await page.goto(BASE);
+      await page.getByRole('button', { name: '저장소', exact: true }).first().click({ timeout: 15000 });
+      await page.getByText('관련 연구 정리').waitFor({ timeout: 10000 });
+      // 항상 떠 있는 입력칸은 화면 아래 하나뿐
+      if (await page.getByRole('textbox').count() !== 1) throw new Error(`입력칸 ${await page.getByRole('textbox').count()}개 (아래 입력창 하나여야 함)`);
+      // 빈 하위 카테고리(수업·동아리)와 빈 카테고리(집안일)는 칩으로
+      for (const t of ['수업에 추가', '동아리에 추가', '집안일만 보기']) await page.locator(`button[title="${t}"]`).waitFor({ timeout: 3000 });
+      // 하위 카테고리 + → 입력칸 → Enter로 저장, 입력칸은 이어서 열려 있음, Esc로 닫힘
+      await page.getByRole('button', { name: '논문에 추가' }).click();
+      const input = page.getByRole('textbox', { name: '논문에 추가' });
+      await input.fill('참고문헌 정리');
+      await input.press('Enter');
+      await wrote(w => w.startsWith('POST todos') && w.includes('참고문헌 정리') && w.includes('"subcategory_id":"s-paper"'), '논문에 추가');
+      // 저장 요청이 나간 뒤 저장이 끝나야 입력칸이 비워지므로 잠깐 기다림 (CI가 느리면 바로 보면 아직 글자가 남아 있음)
+      for (let i = 0; i < 30 && (await input.inputValue()); i++) await page.waitForTimeout(100);
+      if (!(await input.isVisible()) || await input.inputValue()) throw new Error('추가한 뒤 입력칸이 비어서 열려 있어야 함');
+      await input.press('Escape');
+      if (await input.isVisible()) throw new Error('Esc로 입력칸이 닫혀야 함');
+      // 쓰던 글이 있는 채로 다른 칩을 누르면 글자가 새 입력칸으로 따라감 (사라지지 않음)
+      await page.getByRole('button', { name: '논문에 추가' }).click();
+      await input.fill('쓰던 글');
+      await page.locator('button[title="수업에 추가"]').click();
+      if (await page.getByRole('textbox', { name: '수업에 추가' }).inputValue() !== '쓰던 글') throw new Error('다른 곳 + 를 누르니 쓰던 글이 사라짐');
+      // 빈 칩을 누르면 그 자리에서 추가
+      await page.locator('button[title="수업에 추가"]').click();
+      await page.getByRole('textbox', { name: '수업에 추가' }).fill('중간고사 범위');
+      await page.getByRole('textbox', { name: '수업에 추가' }).press('Enter');
+      await wrote(w => w.startsWith('POST todos') && w.includes('중간고사 범위') && w.includes('"subcategory_id":"s-class"'), '빈 칩으로 수업에 추가');
+      await page.getByRole('textbox', { name: '수업에 추가' }).press('Escape');
+      // 할 일을 빈 칩(동아리) 위로 끌어 놓으면 그 하위 카테고리로 옮겨짐
+      const club = await page.locator('button[title="동아리에 추가"]').boundingBox();
+      await dragTo(page.getByText('학생증 재발급'), club.x + club.width / 2, club.y + club.height / 2);
+      await wrote(w => w.startsWith('PATCH todos') && w.includes('r4') && w.includes('"subcategory_id":"s-club"'), '동아리 칩으로 옮기기');
+      // 같은 묶음 안에서 한 줄 아래로 끌면 순서가 바뀜 (줄이 여러 개인 묶음)
+      const second = await page.getByText('그래프 다시 그리기').boundingBox();
+      await dragTo(page.getByText('관련 연구 정리'), (await page.locator('main h1', { hasText: '저장소' }).boundingBox()).x + 15, second.y + second.height / 2 + 15);
+      await wrote(w => w.includes('reorder_items') && w.indexOf('"r2"') < w.indexOf('"r1"') && w.includes('"r1"'), '묶음 안 순서 바꾸기');
+      console.log('✅ 저장소: 입력칸은 + 누른 곳에만, 빈 분류는 칩 한 줄, 칩으로 추가·끌어 옮기기, 묶음 안 순서 바꾸기가 저장됨');
+    } catch (e) {
+      fail(`저장소 (${e.message})`);
+    }
+    if (errors.length) fail(`저장소 화면에서 오류: ${errors.join(' / ')}`);
     await context.close();
   }
 
