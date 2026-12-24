@@ -1286,7 +1286,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return await fn(...args);
       } catch (err) {
         reportError(err, 'save');
-        showSaveError();
+        showSaveError(err);
         for (const kind of kinds) resync(kind, 0);
         if (rethrow) throw markSaveErrorHandled(err);
         return undefined;

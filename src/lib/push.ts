@@ -68,7 +68,11 @@ export async function enablePush(): Promise<void> {
     p_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     p_user_agent: navigator.userAgent.slice(0, 300),
   });
-  if (error) throw error;
+  if (error) {
+    // 서버가 모르는 알림 서비스의 주소 (028 마이그레이션의 허용 목록에 없음)
+    if (error.message?.includes('moa_push_endpoint')) throw new Error('이 브라우저의 알림은 아직 지원하지 않아요. 크롬, 사파리, 엣지, 파이어폭스에서 켜 주세요.');
+    throw error;
+  }
 }
 
 // 이 기기의 알림 끄기 (로그아웃할 때도 호출 - 다른 사람이 같은 기기로 로그인해도 이전 계정 알림이 오지 않게)
@@ -86,6 +90,8 @@ export async function sendTestPush(): Promise<{ sent: number; devices: number }>
     const res = (error as { context?: unknown }).context;
     if (res instanceof Response) {
       const body = await res.clone().json().catch(() => null) as { error?: string; message?: string } | null;
+      if (res.status === 429 && body?.error === 'too_soon') throw new Error('방금 보냈어요. 10초 뒤에 다시 눌러 주세요.');
+      if (res.status === 429 && body?.error === 'daily_limit') throw new Error('테스트 알림은 하루 30번까지 보낼 수 있어요. 내일 다시 시도해 주세요.');
       const detail = body?.error ?? body?.message ?? (await res.text().catch(() => '')).slice(0, 120);
       throw new Error(`${res.status}${detail ? ` · ${detail}` : ''}`);
     }

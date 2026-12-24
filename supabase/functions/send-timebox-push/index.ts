@@ -135,24 +135,75 @@ function buildItemPayload(item: DueItem): PushPayload {
   return { title: item.item_title, body, tag: `${item.item_kind}-${item.item_id}`, url: '/?screen=today' };
 }
 
-// 보내기. 기기가 구독을 해지했거나 만료됐으면(404/410) 구독 줄을 지움
-async function send(sub: Subscription, payload: PushPayload): Promise<boolean> {
+// 알림 서비스(구글, 애플, 모질라, 마이크로소프트)의 주소로만 보냄.
+// DB(028 마이그레이션)도 같은 규칙으로 막지만, 그 전에 등록된 줄이나 규칙이 빠진 경우에도 이 서버가 아무 주소로나 요청을 보내지 않게 한 번 더 확인함
+const PUSH_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', 'updates.push.services.mozilla.com'];
+const PUSH_HOST_SUFFIXES = ['.push.apple.com', '.notify.windows.com'];
+
+function isAllowedEndpoint(endpoint: string): boolean {
+  let url: URL;
   try {
-    await webpush.sendNotification(
-      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-      JSON.stringify(payload),
-      { TTL: 600, urgency: 'high' },
-    );
-    return true;
-  } catch (err) {
-    const status = (err as { statusCode?: number }).statusCode;
-    if (status === 404 || status === 410) {
-      await admin.from('push_subscriptions').delete().eq('id', sub.id);
-    } else {
-      console.error('push failed', status, (err as Error).message);
-    }
+    url = new URL(endpoint);
+  } catch {
     return false;
   }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some(suffix => host.endsWith(suffix));
+}
+
+// 잠깐의 오류(알림 서비스가 바쁨·일시 장애·연결 끊김)는 다시 시도할 만함. 그 밖(권한·형식 오류)은 다시 보내도 같음
+function isTransient(status: number | undefined): boolean {
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
+const RETRY_DELAYS_MS = [1000, 3000];
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+// 보내기. 기기가 구독을 해지했거나 만료됐으면(404/410) 구독 줄을 지우고, 잠깐의 오류는 두 번까지 다시 보냄.
+// retryUntil 이 지나면 다시 보내지 않음 (알림 서비스가 통째로 멈췄을 때 재시도가 쌓여 실행 시간 한도를 넘기지 않게)
+async function send(sub: Subscription, payload: PushPayload, retryUntil: number): Promise<boolean> {
+  if (!isAllowedEndpoint(sub.endpoint)) {
+    console.error('push skipped: endpoint is not a known push service', sub.id);
+    return false;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify(payload),
+        { TTL: 600, urgency: 'high' },
+      );
+      return true;
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 404 || status === 410) {
+        await admin.from('push_subscriptions').delete().eq('id', sub.id);
+        return false;
+      }
+      if (isTransient(status) && attempt < RETRY_DELAYS_MS.length && Date.now() < retryUntil) {
+        await sleep(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      console.error('push failed', status, (err as Error).message);
+      return false;
+    }
+  }
+}
+
+// 한꺼번에 너무 많이 보내지 않도록 동시에 보내는 수를 제한
+const SEND_CONCURRENCY = 25;
+async function runPool(jobs: (() => Promise<boolean>)[]): Promise<number> {
+  let next = 0;
+  let sent = 0;
+  async function worker() {
+    while (next < jobs.length) {
+      const job = jobs[next++];
+      if (await job()) sent++;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, jobs.length) }, worker));
+  return sent;
 }
 
 async function fetchSubscriptions(userIds: string[]): Promise<Subscription[]> {
@@ -181,26 +232,43 @@ async function claimDueItems(): Promise<DueItem[]> {
   return (data ?? []) as DueItem[];
 }
 
-async function runDueReminders() {
-  const [blocks, items] = await Promise.all([claimDueBlocks(), claimDueItems()]);
-  if (blocks.length === 0 && items.length === 0) return { due: 0, sent: 0 };
+// 한 번에 가져오는 묶음 크기(028 마이그레이션의 기본값과 같음)와, 한 번 실행에서 쓰는 시간.
+// 다음 실행(1분 뒤)과 겹치지 않게 40초가 지나면 멈추고, 남은 알림은 다음 실행이 이어서 보냄 (10분 안의 알림은 계속 대상)
+const CLAIM_BATCH = 500;
+const RUN_BUDGET_MS = 40_000;
 
-  const owners = [...new Set([...blocks.map(b => b.owner_id), ...items.map(i => i.owner_id)])];
-  const subs = await fetchSubscriptions(owners);
-  const jobs: Promise<boolean>[] = [];
-  for (const block of blocks) {
-    for (const sub of subs.filter(s => s.user_id === block.owner_id)) {
-      jobs.push(send(sub, buildPayload(block, sub.time_zone)));
+async function runDueReminders() {
+  const startedAt = Date.now();
+  const retryUntil = startedAt + RUN_BUDGET_MS;
+  let due = 0;
+  let sent = 0;
+  for (;;) {
+    const [blocks, items] = await Promise.all([claimDueBlocks(), claimDueItems()]);
+    if (blocks.length === 0 && items.length === 0) break;
+    due += blocks.length + items.length;
+
+    const owners = [...new Set([...blocks.map(b => b.owner_id), ...items.map(i => i.owner_id)])];
+    const byUser = new Map<string, Subscription[]>();
+    for (const sub of await fetchSubscriptions(owners)) {
+      const list = byUser.get(sub.user_id);
+      if (list) list.push(sub);
+      else byUser.set(sub.user_id, [sub]);
     }
-  }
-  for (const item of items) {
-    const payload = buildItemPayload(item);
-    for (const sub of subs.filter(s => s.user_id === item.owner_id)) {
-      jobs.push(send(sub, payload));
+    const jobs: (() => Promise<boolean>)[] = [];
+    for (const block of blocks) {
+      for (const sub of byUser.get(block.owner_id) ?? []) jobs.push(() => send(sub, buildPayload(block, sub.time_zone), retryUntil));
     }
+    for (const item of items) {
+      const payload = buildItemPayload(item);
+      for (const sub of byUser.get(item.owner_id) ?? []) jobs.push(() => send(sub, payload, retryUntil));
+    }
+    sent += await runPool(jobs);
+
+    // 묶음이 꽉 차지 않았으면 더 남은 것이 없음. 꽉 찼으면 시간이 남는 동안 이어서 가져옴
+    const full = blocks.length >= CLAIM_BATCH || items.length >= CLAIM_BATCH;
+    if (!full || Date.now() - startedAt > RUN_BUDGET_MS) break;
   }
-  const results = await Promise.all(jobs);
-  return { due: blocks.length + items.length, sent: results.filter(Boolean).length };
+  return { due, sent };
 }
 
 async function runTest(req: Request) {
@@ -208,14 +276,21 @@ async function runTest(req: Request) {
   const { data: { user }, error } = await admin.auth.getUser(jwt);
   if (error || !user) return json({ error: 'unauthorized' }, 401);
 
+  // 테스트 알림은 10초에 한 번, 하루 30번까지 (028 마이그레이션 전이면 함수가 없으므로 제한 없이 보냄)
+  const { data: allowed, error: limitError } = await admin.rpc('claim_push_test', { p_user_id: user.id });
+  if (limitError) console.error('claim_push_test failed', limitError.message);
+  else if (allowed === 'wait') return json({ error: 'too_soon' }, 429);
+  else if (allowed === 'daily') return json({ error: 'daily_limit' }, 429);
+
   const subs = await fetchSubscriptions([user.id]);
   if (subs.length === 0) return json({ sent: 0, devices: 0 });
+  const retryUntil = Date.now() + 5000;
   const results = await Promise.all(subs.map(sub => send(sub, {
     title: '모아 알림 테스트',
     body: '이렇게 할 일 · 일정 · 타임박스 시간에 맞춰 알려드려요.',
     tag: 'moa-test',
     url: '/?screen=timebox',
-  })));
+  }, retryUntil)));
   return json({ sent: results.filter(Boolean).length, devices: subs.length });
 }
 
