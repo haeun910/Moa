@@ -76,13 +76,15 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 // 하위카테고리 하나: 이름 줄(접기/펴기 + 추가 버튼) 아래에 할 일 목록.
 // 예전처럼 왼쪽 세로줄·들여쓰기·항상 떠 있는 입력칸을 두지 않고, 이름 줄만으로 구분해 덜 복잡하게 보이게 함
 function SubcategorySection({
-  subcat, group, onEdit, actions, adding, onStartAdd, onStopAdd, onAdd,
+  subcat, group, onEdit, actions, adding, draft, setDraft, onStartAdd, onStopAdd, onAdd,
 }: {
   subcat: Subcategory;
   group: TodoGroup;
   onEdit: (todo: Todo) => void;
   actions: (todo: Todo) => React.ReactNode;
   adding: boolean;
+  draft: string;
+  setDraft: (title: string) => void;
   onStartAdd: () => void;
   onStopAdd: () => void;
   onAdd: (title: string, catId: string | null, subcatId: string | null) => Promise<void>;
@@ -106,7 +108,7 @@ function SubcategorySection({
       {!collapsed && (
         <>
           <TodoGroupList group={group} onEdit={onEdit} actions={actions} />
-          {adding && <InlineAdd categoryId={group.categoryId} subcategoryId={group.subcategoryId} onAdd={onAdd} onClose={onStopAdd} placeholder={`${subcat.name}에 추가`} />}
+          {adding && <InlineAdd categoryId={group.categoryId} subcategoryId={group.subcategoryId} title={draft} setTitle={setDraft} onAdd={onAdd} onClose={onStopAdd} placeholder={`${subcat.name}에 추가`} />}
         </>
       )}
     </div>
@@ -169,8 +171,8 @@ function SendToDateButton({ todo }: { todo: Todo }) {
 
 // 누른 묶음 아래에 열리는 입력칸. 연달아 입력할 수 있게 추가 후에도 열려 있고,
 // 비운 채로 다른 곳을 누르거나 Esc를 누르면 닫힘
-function InlineAdd({ categoryId, subcategoryId, onAdd, onClose, placeholder }: { categoryId: string | null; subcategoryId: string | null; onAdd: (title: string, catId: string | null, subcatId: string | null) => Promise<void>; onClose: () => void; placeholder: string }) {
-  const [title, setTitle] = useState('');
+// 쓰던 글자(title)는 카테고리 쪽에서 들고 있어서, 다른 + 나 칩을 눌러 입력칸이 옮겨 가도 그대로 따라감
+function InlineAdd({ categoryId, subcategoryId, title, setTitle, onAdd, onClose, placeholder }: { categoryId: string | null; subcategoryId: string | null; title: string; setTitle: (title: string) => void; onAdd: (title: string, catId: string | null, subcatId: string | null) => Promise<void>; onClose: () => void; placeholder: string }) {
   const [loading, setLoading] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
 
@@ -226,6 +228,8 @@ function CategoryBlock({ cat, subGroups, bare, onEdit, actions, onAdd, emptyHint
   const [collapsed, setCollapsed] = useState(false);
   // 지금 입력칸이 열린 묶음 (bare.id 또는 하위카테고리 묶음 id)
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  function closeAdd() { setAddingTo(null); setDraft(''); }
   const totalCount = bare.todos.length + subGroups.reduce((n, { group }) => n + group.todos.length, 0);
   const filled = subGroups.filter(({ group }) => group.todos.length > 0 || addingTo === group.id);
   const empty = subGroups.filter(({ group }) => group.todos.length === 0 && addingTo !== group.id);
@@ -257,13 +261,13 @@ function CategoryBlock({ cat, subGroups, bare, onEdit, actions, onAdd, emptyHint
           )}
           <TodoGroupList group={bare} onEdit={onEdit} actions={actions} />
           {addingTo === bare.id && (
-            <InlineAdd categoryId={cat.id} subcategoryId={null} onAdd={onAdd} onClose={() => setAddingTo(null)}
+            <InlineAdd categoryId={cat.id} subcategoryId={null} title={draft} setTitle={setDraft} onAdd={onAdd} onClose={closeAdd}
               placeholder={subGroups.length ? `${cat.name}에 추가 (하위 분류 없이)` : `${cat.name}에 추가`} />
           )}
           {filled.map(({ subcat, group }) => (
             <div key={subcat.id} className="mt-5">
               <SubcategorySection subcat={subcat} group={group} onEdit={onEdit} actions={actions} onAdd={onAdd}
-                adding={addingTo === group.id} onStartAdd={() => setAddingTo(group.id)} onStopAdd={() => setAddingTo(null)} />
+                adding={addingTo === group.id} draft={draft} setDraft={setDraft} onStartAdd={() => setAddingTo(group.id)} onStopAdd={closeAdd} />
             </div>
           ))}
           <EmptyChips label="비어 있음" items={empty.map(({ subcat, group }) => ({

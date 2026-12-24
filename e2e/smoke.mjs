@@ -1010,6 +1010,11 @@ try {
       if (!(await input.isVisible()) || await input.inputValue()) throw new Error('추가한 뒤 입력칸이 비어서 열려 있어야 함');
       await input.press('Escape');
       if (await input.isVisible()) throw new Error('Esc로 입력칸이 닫혀야 함');
+      // 쓰던 글이 있는 채로 다른 칩을 누르면 글자가 새 입력칸으로 따라감 (사라지지 않음)
+      await page.getByRole('button', { name: '논문에 추가' }).click();
+      await input.fill('쓰던 글');
+      await page.locator('button[title="수업에 추가"]').click();
+      if (await page.getByRole('textbox', { name: '수업에 추가' }).inputValue() !== '쓰던 글') throw new Error('다른 곳 + 를 누르니 쓰던 글이 사라짐');
       // 빈 칩을 누르면 그 자리에서 추가
       await page.locator('button[title="수업에 추가"]').click();
       await page.getByRole('textbox', { name: '수업에 추가' }).fill('중간고사 범위');
