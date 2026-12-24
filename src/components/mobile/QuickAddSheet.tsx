@@ -11,7 +11,7 @@ import { readLastCategory, readLastSubcategory, writeLastCategory, writeLastSubc
 import { LIMITS } from '../../lib/limits';
 import { setPlanTarget } from '../../lib/planNav';
 import { isPushConfigured } from '../../lib/push';
-import { readQuickAddDraft, saveQuickAddDraft } from '../../lib/quickAddStore';
+import { readQuickAddDraft, resumesQuickAddForm, saveQuickAddDraft } from '../../lib/quickAddStore';
 import type { QuickAddKind, QuickAddRequest } from '../../lib/quickAddStore';
 import { REPEAT_FREQ_OPTIONS, buildRecurringDates } from '../../lib/recurrence';
 import type { RepeatRule } from '../../lib/recurrence';
@@ -38,37 +38,43 @@ export default function QuickAddSheet({ request, onClose }: { request: QuickAddR
   const today = todayKey();
   const tomorrow = tomorrowKey();
 
-  const [kind, setKind] = useState<QuickAddKind>(request.kind);
+  // 쓰다가 닫았던 것이 있으면 이어서 씀. 글은 언제나, 고르던 종류·날짜 등은 같은 길로 다시 열었을 때만 (quickAddStore)
+  const [draft] = useState(readQuickAddDraft);
+  const resumed = resumesQuickAddForm(draft, request) ? draft.form : null;
+  const [origin] = useState(() => (resumed && draft ? draft.origin : { kind: request.kind, date: request.date }));
+  const [kind, setKind] = useState<QuickAddKind>(resumed?.kind ?? request.kind);
   const [panel, setPanel] = useState<Panel>('main');
-  // 쓰다가 닫았던 글이 있으면 이어서 씀
-  const [title, setTitle] = useState(() => readQuickAddDraft()?.title ?? '');
-  const [date, setDate] = useState<string | null>(request.date ?? today); // 할 일만 null(날짜 없이 = 저장소)일 수 있음
-  const [endDate, setEndDate] = useState(''); // 여러 날 일정의 마지막 날
-  const [multiDay, setMultiDay] = useState(false);
+  const [title, setTitle] = useState(draft?.title ?? '');
+  const [date, setDate] = useState<string | null>(resumed ? resumed.date : request.date ?? today); // 할 일만 null(날짜 없이 = 저장소)일 수 있음
+  const [endDate, setEndDate] = useState(resumed?.endDate ?? ''); // 여러 날 일정의 마지막 날
+  const [multiDay, setMultiDay] = useState(resumed?.multiDay ?? false);
   const [categoryId, setCategoryId] = useState<string | null>(() => {
-    const last = readLastCategory();
+    const last = resumed ? resumed.categoryId : readLastCategory();
     return categories.some(c => c.id === last) ? last : null;
   });
   const [subcategoryId, setSubcategoryId] = useState<string | null>(() => {
-    const last = categoryId ? readLastSubcategory(categoryId) : null;
+    const last = resumed ? resumed.subcategoryId : categoryId ? readLastSubcategory(categoryId) : null;
     return subcategories.some(s => s.id === last && s.categoryId === categoryId) ? last : null;
   });
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
-  const [repeat, setRepeat] = useState<RepeatRule>(NO_REPEAT);
-  const [remind, setRemind] = useState<number | null>(null);
-  const [notes, setNotes] = useState(() => readQuickAddDraft()?.notes ?? '');
-  const [ddayDate, setDdayDate] = useState(request.date ?? today);
-  const [withPlan, setWithPlan] = useState(false);
+  const [startTime, setStartTime] = useState(resumed?.startTime ?? '');
+  const [endTime, setEndTime] = useState(resumed?.endTime ?? '');
+  const [repeat, setRepeat] = useState<RepeatRule>(resumed?.repeat ?? NO_REPEAT);
+  const [remind, setRemind] = useState<number | null>(resumed?.remind ?? null);
+  const [notes, setNotes] = useState(draft?.notes ?? '');
+  const [ddayDate, setDdayDate] = useState(resumed?.ddayDate ?? request.date ?? today);
+  const [withPlan, setWithPlan] = useState(resumed?.withPlan ?? false);
   const [saving, setSaving] = useState(false);
   const [added, setAdded] = useState<Added[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const keyboard = useKeyboardInset();
   useEscapeKey(onClose);
 
-  // 닫힐 때 쓰던 글을 기억해 둠 (추가를 마친 뒤라면 빈 글이라 지워짐)
-  const draftRef = useRef({ title, notes });
-  draftRef.current = { title, notes };
+  // 닫힐 때 쓰던 글과 고르던 것을 기억해 둠 (추가를 마친 뒤라면 빈 글이라 지워짐)
+  const draftRef = useRef<Parameters<typeof saveQuickAddDraft>[0]>(null!);
+  draftRef.current = {
+    title, notes, origin,
+    form: { kind, date, endDate, multiDay, categoryId, subcategoryId, startTime, endTime, repeat, remind, ddayDate, withPlan },
+  };
   useEffect(() => () => saveQuickAddDraft(draftRef.current), []);
 
   // 처음 열 때와 안쪽 화면에서 돌아올 때 이름 칸으로 (키보드가 바로 올라오게)

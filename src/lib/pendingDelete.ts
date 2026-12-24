@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 // 그때 보낸 삭제 요청은 창이 닫히며 끊길 수 있어서, 종류(kind)를 알려 준 삭제는 이 기기에 적어 두었다가
 // 끝난 것이 확인되면 지움. 확인되지 못하고 남은 것은 다음에 앱을 열 때 마저 지움 (takeLeftoverDeletes)
 export type PendingKind = 'todo' | 'schedule' | 'dday' | 'goal';
-export interface LeftoverDelete { kind: PendingKind; id: string; at: number; tab?: string }
+export interface LeftoverDelete { kind: PendingKind; id: string; at: number; tab?: string; user?: string }
 
 interface Entry { timer: ReturnType<typeof setTimeout>; run: () => void | Promise<unknown>; kind?: PendingKind }
 
@@ -15,7 +15,16 @@ const KINDS: readonly PendingKind[] = ['todo', 'schedule', 'dday', 'goal'];
 // 다른 창이 아직 "되돌리기"를 기다리는 중일 수 있는 항목은 건드리지 않음.
 // 같은 창에서 적은 것(새로고침한 경우)은 기다리지 않고 바로 마저 지움
 const LEFTOVER_MIN_AGE_MS = 15_000;
+// 다른 계정이 남긴 것은 그 계정이 다시 들어올 때까지 두되, 아주 오래된 것은 치움
+const LEFTOVER_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const TAB_KEY = 'moa-tab-id';
+
+// 지금 로그인한 계정. 적어 둔 삭제는 그 계정으로 들어와 있을 때만 마저 지움
+// (같은 기기에서 다른 계정으로 바꿔 들어오면, 그 계정으로 보낸 삭제는 아무것도 지우지 못한 채 "끝남"으로 처리되어 버림)
+let owner: string | null = null;
+export function setPendingDeleteOwner(userId: string | null) {
+  owner = userId;
+}
 
 // 이 창(탭)을 가리키는 표시. 새로고침해도 같고, 다른 창과는 다름
 function tabId(): string {
@@ -51,7 +60,8 @@ function readStore(): LeftoverDelete[] {
       !!e && typeof e === 'object'
       && KINDS.includes((e as LeftoverDelete).kind)
       && typeof (e as LeftoverDelete).id === 'string'
-      && typeof (e as LeftoverDelete).at === 'number');
+      && typeof (e as LeftoverDelete).at === 'number'
+      && ((e as LeftoverDelete).user === undefined || typeof (e as LeftoverDelete).user === 'string'));
   } catch {
     return [];
   }
@@ -65,7 +75,7 @@ function writeStore(list: LeftoverDelete[]) {
 }
 
 function remember(kind: PendingKind, id: string) {
-  writeStore([...readStore().filter(e => e.id !== id), { kind, id, at: Date.now(), tab: tabId() }]);
+  writeStore([...readStore().filter(e => e.id !== id), { kind, id, at: Date.now(), tab: tabId(), ...(owner ? { user: owner } : {}) }]);
 }
 
 function forget(id: string) {
@@ -118,13 +128,30 @@ export function cancelDelete(id: string): boolean {
   return true;
 }
 
-// 지난번에 끝내지 못한 삭제 목록을 꺼냄 (꺼낸 것은 적어 둔 곳에서 지움). 앱을 열 때 한 번 부름
-export function takeLeftoverDeletes(now = Date.now()): LeftoverDelete[] {
+// 이 계정이 마저 지울 수 있는 것: 누가 적었는지 모르는 것(예전 기록)과 이 계정이 적은 것
+function belongsTo(entry: LeftoverDelete, userId: string | null): boolean {
+  return entry.user === undefined || entry.user === userId;
+}
+
+// 지난번에 끝내지 못한 삭제 목록을 꺼냄 (꺼낸 것은 적어 둔 곳에서 지움). 앱을 열 때 부름
+export function takeLeftoverDeletes(now = Date.now(), userId: string | null = owner): LeftoverDelete[] {
   const list = readStore();
   const mine = tabId();
-  const due = list.filter(e => !pending.has(e.id) && ((mine !== '' && e.tab === mine) || now - e.at >= LEFTOVER_MIN_AGE_MS));
-  if (due.length > 0) writeStore(list.filter(e => !due.includes(e)));
+  const due = list.filter(e => belongsTo(e, userId) && !pending.has(e.id) && ((mine !== '' && e.tab === mine) || now - e.at >= LEFTOVER_MIN_AGE_MS));
+  const kept = list.filter(e => !due.includes(e) && now - e.at < LEFTOVER_MAX_AGE_MS);
+  if (kept.length !== list.length) writeStore(kept);
   return due;
+}
+
+// 아직 꺼낼 때가 안 된 것(다른 창이 방금 적은 것)이 있으면, 꺼낼 수 있게 될 때까지 남은 시간(ms). 없으면 null.
+// 그 창이 삭제를 끝내지 못하고 닫혔을 수 있으므로, 이 시간이 지난 뒤 한 번 더 takeLeftoverDeletes 를 불러야 함
+export function leftoverDeleteWait(now = Date.now(), userId: string | null = owner): number | null {
+  const mine = tabId();
+  const waits = readStore()
+    .filter(e => belongsTo(e, userId) && !pending.has(e.id) && !(mine !== '' && e.tab === mine))
+    .map(e => e.at + LEFTOVER_MIN_AGE_MS - now)
+    .filter(ms => ms > 0);
+  return waits.length > 0 ? Math.min(...waits) : null;
 }
 
 // 꺼낸 삭제가 또 실패했을 때 다음 기회에 다시 시도하도록 되돌려 놓음

@@ -61,7 +61,7 @@ export default function UpgradeAccountModal({ onClose, onLogin }: { onClose: () 
               <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">확인 메일을 보냈어요</p>
               <p className="text-13px text-gray-500 dark:text-gray-400 leading-relaxed">
                 <b className="text-gray-700 dark:text-gray-300">{sentTo}</b> 메일함에서 링크를 누르면 정식 계정이 돼요.
-                지금까지 적은 내용은 그대로 남아요. 그다음 <b className="text-gray-700 dark:text-gray-300">설정 › 비밀번호 변경</b>에서
+                지금까지 적은 내용은 그대로 남아요. 그다음 <b className="text-gray-700 dark:text-gray-300">설정 › 비밀번호 정하기</b>에서
                 로그인할 때 쓸 비밀번호를 정해 주세요.
               </p>
               <button onClick={onClose} className="btn-primary w-full h-10">확인</button>
