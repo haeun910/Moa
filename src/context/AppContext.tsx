@@ -7,6 +7,7 @@ import { useAuth } from './AuthContext';
 import { format, parseISO, startOfWeek, subWeeks } from 'date-fns';
 import { newSeriesId } from '../lib/recurrence';
 import { showSaveError, markSaveErrorHandled, showToast } from '../lib/toast';
+import { setQuickAddOwner } from '../lib/quickAddStore';
 import { drainOutbox, loadOutbox, onOutboxDrained, pendingFor, setOutboxUser } from '../lib/outbox';
 import { offlineStore } from '../lib/offlineStore';
 import { snapshotKey } from '../lib/offlineData';
@@ -518,6 +519,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // (reloadKey는 "다시 시도" 버튼용)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, reloadKey]);
+
+  // 빠른 추가에서 쓰다 만 글은 그것을 쓴 계정에만 돌려줌
+  useEffect(() => { setQuickAddOwner(user?.id ?? null); }, [user?.id]);
 
   // ── 오프라인 대비 ──────────────────────────────────────
   // 보관 중인 변경은 지금 로그인한 사람 것만 보냄
