@@ -158,6 +158,8 @@ function isTransient(status: number | undefined): boolean {
 }
 
 const RETRY_DELAYS_MS = [1000, 3000];
+// 알림 서비스가 답을 주지 않을 때 한 건이 실행 시간을 붙잡지 않게 끊는 시간
+const SEND_TIMEOUT_MS = 10_000;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 // 보내기. 기기가 구독을 해지했거나 만료됐으면(404/410) 구독 줄을 지우고, 잠깐의 오류는 두 번까지 다시 보냄.
@@ -172,7 +174,7 @@ async function send(sub: Subscription, payload: PushPayload, retryUntil: number)
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         JSON.stringify(payload),
-        { TTL: 600, urgency: 'high' },
+        { TTL: 600, urgency: 'high', timeout: SEND_TIMEOUT_MS },
       );
       return true;
     } catch (err) {
@@ -193,17 +195,18 @@ async function send(sub: Subscription, payload: PushPayload, retryUntil: number)
 
 // 한꺼번에 너무 많이 보내지 않도록 동시에 보내는 수를 제한
 const SEND_CONCURRENCY = 25;
-async function runPool(jobs: (() => Promise<boolean>)[]): Promise<number> {
+// stopAt 이 지나면 남은 일은 시작하지 않고 끝냄: 실행 시간 한도에 걸려 중간에 끊기면 무엇을 못 보냈는지도 남지 않음
+async function runPool(jobs: (() => Promise<boolean>)[], stopAt: number): Promise<{ sent: number; skipped: number }> {
   let next = 0;
   let sent = 0;
   async function worker() {
-    while (next < jobs.length) {
+    while (next < jobs.length && Date.now() < stopAt) {
       const job = jobs[next++];
       if (await job()) sent++;
     }
   }
   await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, jobs.length) }, worker));
-  return sent;
+  return { sent, skipped: jobs.length - next };
 }
 
 async function fetchSubscriptions(userIds: string[]): Promise<Subscription[]> {
@@ -216,15 +219,28 @@ async function fetchSubscriptions(userIds: string[]): Promise<Subscription[]> {
   return data ?? [];
 }
 
+// 알림을 가져오는 함수 부르기. 한 번에 CLAIM_BATCH 개까지만 달라고 하되,
+// 028 마이그레이션 전의 함수는 개수를 받지 않으므로 그때는 예전처럼 인자 없이 부름
+let claimTakesLimit = true;
+async function claimRpc(fn: string) {
+  if (claimTakesLimit) {
+    const res = await admin.rpc(fn, { p_limit: CLAIM_BATCH });
+    const missing = res.error && (res.error.code === 'PGRST202' || /could not find the function/i.test(res.error.message ?? ''));
+    if (!missing) return res;
+    claimTakesLimit = false;
+  }
+  return await admin.rpc(fn);
+}
+
 async function claimDueBlocks(): Promise<DueBlock[]> {
-  const { data, error } = await admin.rpc('claim_due_timeblock_reminders');
+  const { data, error } = await claimRpc('claim_due_timeblock_reminders');
   if (error) throw error;
   return (data ?? []) as DueBlock[];
 }
 
 // 할 일·일정 알림 (025 마이그레이션 전이면 함수가 없으므로 타임박스 알림만 보내고 넘어감)
 async function claimDueItems(): Promise<DueItem[]> {
-  const { data, error } = await admin.rpc('claim_due_item_reminders');
+  const { data, error } = await claimRpc('claim_due_item_reminders');
   if (error) {
     console.error('claim_due_item_reminders failed', error.message);
     return [];
@@ -232,10 +248,14 @@ async function claimDueItems(): Promise<DueItem[]> {
   return (data ?? []) as DueItem[];
 }
 
-// 한 번에 가져오는 묶음 크기(028 마이그레이션의 기본값과 같음)와, 한 번 실행에서 쓰는 시간.
-// 다음 실행(1분 뒤)과 겹치지 않게 40초가 지나면 멈추고, 남은 알림은 다음 실행이 이어서 보냄 (10분 안의 알림은 계속 대상)
-const CLAIM_BATCH = 500;
+// 한 번에 가져오는 묶음 크기와, 한 번 실행에서 쓰는 시간.
+// 가져오는 순간 "보냄"으로 표시되므로, 가져온 묶음은 이 실행 안에 다 보내야 함. 그래서 묶음을 작게 잡고
+// (알림 서비스가 느려도 묶음 하나는 실행 시간 한도 안에 끝나도록), 묶음 사이에서만 시간을 확인해 멈춤.
+// 다음 실행(1분 뒤)과 겹치지 않게 40초가 지나면 새 묶음을 가져오지 않고, 남은 알림은 다음 실행이 이어서 보냄 (10분 안의 알림은 계속 대상)
+const CLAIM_BATCH = 200;
 const RUN_BUDGET_MS = 40_000;
+// 그래도 이 시간을 넘기면 남은 것을 보내지 않고 끝냄 (Edge Function 실행 시간 한도 150초보다 앞). 못 보낸 수를 기록으로 남김
+const HARD_STOP_MS = 100_000;
 
 async function runDueReminders() {
   const startedAt = Date.now();
@@ -262,7 +282,12 @@ async function runDueReminders() {
       const payload = buildItemPayload(item);
       for (const sub of byUser.get(item.owner_id) ?? []) jobs.push(() => send(sub, payload, retryUntil));
     }
-    sent += await runPool(jobs);
+    const result = await runPool(jobs, startedAt + HARD_STOP_MS);
+    sent += result.sent;
+    if (result.skipped > 0) {
+      console.error(`push run stopped at the time limit: ${result.skipped} of ${jobs.length} sends in this batch were not attempted`);
+      break;
+    }
 
     // 묶음이 꽉 차지 않았으면 더 남은 것이 없음. 꽉 찼으면 시간이 남는 동안 이어서 가져옴
     const full = blocks.length >= CLAIM_BATCH || items.length >= CLAIM_BATCH;

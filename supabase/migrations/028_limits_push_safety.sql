@@ -152,6 +152,11 @@ as $$
 declare
   over_user uuid;
 begin
+  -- 같은 계정의 추가는 한 번에 하나씩만 세도록 줄을 세움 (거래가 끝날 때 풀림).
+  -- 안 그러면 동시에 들어온 추가가 서로의 아직 확정되지 않은 줄을 못 보고 모두 통과해 상한을 넘김.
+  -- 표와 상관없이 계정 하나에 잠금 하나라, 여러 표에 넣는 거래끼리 순서가 엇갈려 멈추는 일이 없음
+  perform pg_advisory_xact_lock(hashtext('moa_row_limit'), hashtext(u::text))
+    from (select distinct user_id as u from inserted_rows order by 1) s;
   execute format(
     'select t.user_id from public.%I t
       where t.user_id in (select distinct user_id from inserted_rows)
