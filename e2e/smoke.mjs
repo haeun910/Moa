@@ -16,6 +16,8 @@
 // 14) 달력 할 일 배치: 저장소 할 일을 날짜 칸으로 끌어다 놓기·눌러서 놓기·되돌리기가 저장되는지, 반복은 빠지는지, 좁은 화면에서는 숨는지
 // 16) 미니 창: '안 하기'로 정리한 할 일의 체크 칸을 누르면 완료가 아니라 다시 할 일로 돌아오는지
 // 19) 폰: 뒤로 가기가 전 화면으로 가는지, 긴 메모가 쓰는 중에 스크롤되고 쓰자마자 새로 고쳐도 저장되는지
+// 20) 설정 > 데이터 가져오기: 백업 파일에서 지금 계정에 없는 항목만 미리 보여주고 넣는지, 두 번째에는 넣을 것이 없는지
+// 21) 타임박스: 자정을 넘는 블록(23:00 ~ 다음 날 00:30)을 만들 수 있고, 어제 시작한 블록이 오늘 칸에도 이어서 보이는지
 //
 // 실행: npm run test:e2e   (먼저 테스트용 빌드를 만들고 미리보기 서버를 띄움)
 // ============================================================
@@ -1033,6 +1035,108 @@ try {
       fail(`폰 뒤로 가기·긴 메모 (${e.message})`);
     }
     if (errors.length) fail(`폰 메모 화면에서 오류: ${errors.join(' / ')}`);
+    await context.close();
+  }
+
+  // 20) 설정 > 데이터 가져오기: 없는 항목만 추가(덮어쓰지 않음), 다시 가져오면 추가할 것이 없음
+  {
+    const { context, page, errors } = await loggedInContext();
+    const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const stored = []; // 가져오기로 서버에 들어간 D-Day (다시 읽을 때 돌려줌)
+    const posts = [];
+    await page.route(`${SUPABASE}/rest/v1/ddays**`, route => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ json: stored });
+      const rows = JSON.parse(req.postData() ?? '[]');
+      posts.push({ table: 'ddays', prefer: req.headers()['prefer'] ?? '', rows });
+      stored.push(...rows.map(r => ({ created_at: '2026-01-01T00:00:00Z', plan: null, ...r })));
+      return route.fulfill({ json: rows.map(r => ({ id: r.id })) });
+    });
+    await page.route(`${SUPABASE}/rest/v1/todos**`, (route, req) => {
+      if (req.method() !== 'POST') return route.fallback();
+      const rows = JSON.parse(req.postData() ?? '[]');
+      posts.push({ table: 'todos', prefer: req.headers()['prefer'] ?? '', rows });
+      return route.fulfill({ json: rows.map(r => ({ id: r.id })) });
+    });
+    const file = {
+      exportedAt: '2026-12-01T00:00:00.000Z', format: 'moa-db-rows-v1',
+      todos: [
+        { id: uid(0), user_id: USER_ID, title: '이미 있는 할 일 (바뀐 제목)', completed: true, sort_order: 0 }, // 지금 계정에 같은 id 가 있음 → 건드리지 않음
+        { id: uid(900001), user_id: USER_ID, title: '백업에만 있는 할 일', completed: false, date: '2026-12-02', remind_at: '2026-12-02T00:00:00Z', sort_order: 1 },
+        { id: 'not-an-id', user_id: USER_ID, title: '형식이 틀린 줄' },
+      ],
+      ddays: [{ id: uid(900002), user_id: USER_ID, title: '백업에만 있는 디데이', target_date: '2027-03-01', created_at: '2026-01-01T00:00:00Z' }],
+      settings: { user_id: USER_ID, theme: 'dark' },
+    };
+    const upload = name => ({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await page.goto(BASE);
+    try {
+      await page.getByRole('button', { name: '설정', exact: true }).first().click({ timeout: 15000 });
+      await page.getByRole('button', { name: '계정 · 데이터' }).first().click();
+      await page.getByRole('button', { name: /데이터 가져오기/ }).first().click();
+      const dialog = page.getByRole('dialog', { name: '데이터 가져오기' });
+      await dialog.getByLabel('백업 파일').setInputFiles({ name: 'wrong.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"other"}') });
+      await dialog.getByText('모아에서 내보낸 백업 파일이 아니에요').waitFor({ timeout: 5000 });
+      await dialog.getByLabel('백업 파일').setInputFiles(upload('moa-backup.json'));
+      await dialog.getByRole('button', { name: '2개 가져오기' }).waitFor({ timeout: 15000 });
+      const cells = await dialog.locator('tbody tr').evaluateAll(trs => trs.map(tr => [...tr.children].map(td => td.textContent.trim()).join('|')));
+      if (!cells.includes('할 일|1|1') || !cells.includes('D-Day|1|0')) throw new Error(`미리 보기 표: ${cells.join(' / ')}`);
+      if (posts.length) throw new Error('가져오기를 누르기 전에 저장이 일어남');
+      await dialog.getByRole('button', { name: '2개 가져오기' }).click();
+      await dialog.getByRole('button', { name: '확인' }).waitFor({ timeout: 10000 });
+      const sent = Object.fromEntries(posts.map(p => [p.table, p]));
+      if (posts.length !== 2 || sent.todos?.rows.length !== 1 || sent.ddays?.rows.length !== 1) throw new Error(`보낸 것: ${JSON.stringify(posts.map(p => [p.table, p.rows.length]))}`);
+      const todo = sent.todos.rows[0];
+      if (todo.id !== uid(900001) || todo.user_id !== USER_ID || 'remind_at' in todo) throw new Error(`할 일 줄: ${JSON.stringify(todo)}`);
+      if (!posts.every(p => p.prefer.includes('resolution=ignore-duplicates'))) throw new Error(`덮어쓰지 않는 방식이어야 함 (${posts.map(p => p.prefer).join(' / ')})`);
+      await dialog.getByRole('button', { name: '확인' }).click();
+
+      // 같은 파일을 다시: D-Day 는 서버에 들어가 있으니 이미 있음으로 셈
+      await page.getByRole('button', { name: /데이터 가져오기/ }).first().click();
+      await dialog.getByLabel('백업 파일').setInputFiles(upload('moa-backup.json'));
+      await dialog.locator('tbody tr').first().waitFor({ timeout: 15000 });
+      const again = await dialog.locator('tbody tr').evaluateAll(trs => trs.map(tr => [...tr.children].map(td => td.textContent.trim()).join('|')));
+      if (!again.includes('D-Day|0|1')) throw new Error(`두 번째 미리 보기 표: ${again.join(' / ')}`);
+      console.log('✅ 데이터 가져오기: 백업에서 없는 항목만 미리 보여주고 넣음 (이미 있는 것은 그대로, 다시 가져오면 늘지 않음)');
+    } catch (e) {
+      fail(`데이터 가져오기 (${e.message})`);
+    }
+    if (errors.length) fail(`데이터 가져오기에서 오류: ${errors.join(' / ')}`);
+    await context.close();
+  }
+
+  // 21) 타임박스: 자정을 넘는 블록 만들기, 어제 시작한 블록이 오늘 칸에 이어서 보임 (수요일 낮으로 시계를 고정)
+  {
+    const { context, page, errors, seen } = await loggedInContext({ fixedTime: '2026-11-18T10:00:00+09:00' });
+    const block = {
+      id: 'tb-night', user_id: USER_ID, todo_id: null, title: '밤샘 공부', color: null, completed: false, series_id: null,
+      start_at: '2026-11-17T22:00:00+09:00', end_at: '2026-11-18T01:30:00+09:00', remind_minutes: null, notified_at: null, created_at: '2026-01-01T00:00:00Z',
+    };
+    await page.route(`${SUPABASE}/rest/v1/timeblocks**`, (route, req) => (req.method() === 'GET' ? route.fulfill({ json: [block] }) : route.fallback()));
+    await page.goto(`${BASE}/?screen=timebox`);
+    try {
+      // 화요일 22:00 에 시작한 블록이 화요일 칸과 수요일 칸 두 곳에 같은 시간으로 보임
+      const parts = page.getByText('밤샘 공부');
+      await parts.first().waitFor({ timeout: 15000 });
+      for (let i = 0; i < 20 && await parts.count() < 2; i++) await page.waitForTimeout(100);
+      if (await parts.count() !== 2) throw new Error(`자정을 넘는 블록이 ${await parts.count()}곳에 보임 (2곳이어야 함)`);
+
+      await page.getByRole('button', { name: /^추가$|타임박스 추가/ }).first().click();
+      await page.getByPlaceholder('무엇을 할까요?').fill('야간 근무');
+      const modal = page.getByRole('dialog', { name: '타임박스 추가' });
+      await modal.getByLabel('시작 시간').fill('23:00');
+      await modal.getByLabel('끝 시간').fill('00:30');
+      await modal.getByText(/다음 날 00:30까지/).waitFor({ timeout: 3000 });
+      await modal.getByRole('button', { name: '추가', exact: true }).click();
+      for (let i = 0; i < 30 && seen.timeblockInserts.length === 0; i++) await page.waitForTimeout(100);
+      const row = seen.timeblockInserts.flat()[0];
+      const minutes = row ? (new Date(row.end_at) - new Date(row.start_at)) / 60000 : 0;
+      if (minutes !== 90) throw new Error(`저장된 길이: ${minutes}분 (${JSON.stringify(row)})`);
+      console.log('✅ 타임박스: 23:00 ~ 다음 날 00:30 블록이 90분으로 저장되고, 자정을 넘는 블록이 두 날짜 칸에 이어서 보임');
+    } catch (e) {
+      fail(`자정을 넘는 타임박스 (${e.message})`);
+    }
+    if (errors.length) fail(`자정을 넘는 타임박스에서 오류: ${errors.join(' / ')}`);
     await context.close();
   }
 

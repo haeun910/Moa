@@ -14,7 +14,7 @@ import type { AgendaTimed } from '../lib/agenda';
 import type { TimeBlockDraft } from './TimeBlockModal';
 import {
   DAY_MINUTES, DEFAULT_BLOCK_MINUTES, blockColor, blockDone, blockTitle, clamp, findFreeSlot,
-  formatMinutes, getBlockSpan, layoutOverlaps, minutesNow,
+  formatMinutes, getBlockSpan, getBlockSpans, layoutOverlaps, minutesNow,
 } from '../lib/timebox';
 import type { ScheduleItem, TimeBlock } from '../types';
 
@@ -35,8 +35,13 @@ export default function TodayTimeline() {
   const todosById = useMemo(() => new Map(todos.map(t => [t.id, t])), [todos]);
   const categoriesById = useMemo(() => new Map(categories.map(c => [c.id, c])), [categories]);
 
+  // 어젯밤 시작해 자정을 넘긴 블록의 오늘 부분도 같이 보여줌 (times: 블록의 실제 시작·끝 시각)
   const items = useMemo(() => timeblocks
-    .map(block => ({ block, span: getBlockSpan(block) }))
+    .flatMap(block => {
+      const head = getBlockSpan(block);
+      const times = `${formatMinutes(head.startMin)} – ${formatMinutes(head.overflowMin ? head.overflowMin % DAY_MINUTES : head.endMin)}`;
+      return getBlockSpans(block).map(span => ({ block, span, times }));
+    })
     .filter(({ span }) => span.dateKey === todayKey), [timeblocks, todayKey]);
 
   // 블록 말고도 시간이 정해진 오늘 할 일·일정을 같이 보여줌 (점선)
@@ -52,7 +57,8 @@ export default function TodayTimeline() {
 
   const current = entries.find(e => e.startMin <= nowMin && nowMin < e.endMin);
   const next = entries.find(e => e.startMin > nowMin);
-  const doneCount = items.filter(({ block }) => blockDone(block, todosById)).length;
+  const ownItems = items.filter(({ span }) => !span.tail); // 개수는 오늘 시작한 블록만
+  const doneCount = ownItems.filter(({ block }) => blockDone(block, todosById)).length;
 
   // 보여줄 시간 범위: 오늘 블록들(과 지금 시각)을 감싸는 정각 단위, 최소 8시간
   // 하루 전체(0~24시)를 그려두고, 창을 열 때 지금 시각 앞뒤 3시간이 보이도록 스크롤
@@ -107,7 +113,7 @@ export default function TodayTimeline() {
             오늘 타임박스
           </button>
           <HelpTip text={GUIDES.timebox} label="오늘 타임박스" />
-          {items.length > 0 && <span className="count-pill">{doneCount}/{items.length}</span>}
+          {ownItems.length > 0 && <span className="count-pill">{doneCount}/{ownItems.length}</span>}
         </div>
         <div className="order-last basis-full min-w-0">
           {statusText && (
@@ -149,7 +155,7 @@ export default function TodayTimeline() {
                 <span className={`flex-1 h-full ${i > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''}`} />
               </button>
             ))}
-            {items.map(({ block, span }) => {
+            {items.map(({ block, span, times }) => {
               const color = blockColor(block, todosById, categoriesById);
               const done = blockDone(block, todosById);
               const isNow = span.startMin <= nowMin && nowMin < span.endMin;
@@ -158,7 +164,7 @@ export default function TodayTimeline() {
                 <button
                   key={block.id}
                   onClick={() => setModal({ block })}
-                  title={`${formatMinutes(span.startMin)} – ${formatMinutes(span.endMin)} ${title}`}
+                  title={`${times} ${title}`}
                   className={`absolute rounded-md px-2 py-1 text-left overflow-hidden transition-opacity hover:opacity-100 ${
                     span.endMin <= nowMin && !isNow ? 'opacity-55' : ''
                   }`}
@@ -174,7 +180,7 @@ export default function TodayTimeline() {
                   </span>
                   {(span.endMin - span.startMin) * MIN_PX >= 34 && (
                     <span className="block truncate text-10.5px tabular-nums text-gray-600 dark:text-gray-300">
-                      {formatMinutes(span.startMin)} – {formatMinutes(span.endMin)}
+                      {times}
                     </span>
                   )}
                 </button>

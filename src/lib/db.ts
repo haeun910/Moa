@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { ImportTable } from './backupImport';
 import { newSeriesId as newId } from './recurrence';
 import type { DbCategory, DbSubcategory, DbTodo, DbNote, DbNoteFolder, DbSettings, DbMonthlyGoal, DbDDay, DbSchedule, DbTimeBlock, DbNotice, AdminStats } from './supabase';
 
@@ -659,6 +660,33 @@ export async function exportAllUserData(userId: string) {
     format: 'moa-db-rows-v1',
     todos, categories, subcategories, notes, noteFolders, monthlyGoals, ddays, schedules, timeblocks, settings,
   };
+}
+
+// ────────────────────────────────────────────────
+// 백업 가져오기 - 계획(backupImport.ts)이 고른 줄을 표 하나에 나눠서 넣음
+// 같은 id 가 이미 있으면 그 줄만 건너뜀(덮어쓰지 않음). 실제로 들어간 줄 수를 돌려줌
+// ────────────────────────────────────────────────
+const IMPORT_CHUNK: Partial<Record<ImportTable, number>> = { notes: 20 }; // 메모는 한 줄이 클 수 있음
+
+export async function insertBackupRows(
+  table: ImportTable,
+  rows: Record<string, unknown>[],
+  onChunk?: (done: number) => void,
+  shouldStop?: () => boolean,
+): Promise<number> {
+  const size = IMPORT_CHUNK[table] ?? 200;
+  let inserted = 0;
+  for (let i = 0; i < rows.length; i += size) {
+    if (shouldStop?.()) break;
+    const chunk = rows.slice(i, i + size);
+    const { data, error } = await supabase.from(table)
+      // defaultToNull: false = 줄마다 빠진 칸(만든 때 등)은 null 이 아니라 DB 기본값으로
+      .upsert(chunk, { onConflict: 'id', ignoreDuplicates: true, defaultToNull: false }).select('id');
+    if (error) throw error;
+    inserted += data?.length ?? 0;
+    onChunk?.(chunk.length);
+  }
+  return inserted;
 }
 
 // ────────────────────────────────────────────────

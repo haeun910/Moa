@@ -16,7 +16,9 @@ import { pushBackLayer } from '../lib/backStack';
 import { dropNoteDraft, noteDraftAction, readNoteDraft } from '../lib/noteDraft';
 import { restoreLeftoverDelete, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
 import { timeRangeEnd } from '../lib/timeRange';
-import { DAY_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanToRange } from '../lib/timebox';
+import { consumeEcho, onOwnDelete } from '../lib/writeTracker';
+import { forgetRows, isKnownRow, rememberRows } from '../lib/rowSignature';
+import { DAY_MINUTES, SNAP_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanMinutes, spanToRange } from '../lib/timebox';
 import { applyFontScale } from '../lib/fontScale';
 import type { Todo, Category, Subcategory, Note, NoteFolder, Settings, Screen, MonthlyGoal, DDay, DDayPlan, ScheduleItem, TimeBlock, Notice, OptionalFeature } from '../types';
 import { OPTIONAL_FEATURES } from '../types';
@@ -138,6 +140,8 @@ interface AppContextType {
   dataLoading: boolean;
   loadError: boolean; // 처음 불러오기 실패
   retryLoad: () => void;
+  // 서버 내용으로 전부 다시 맞춤 (백업 가져오기처럼 화면 밖에서 여러 표를 한꺼번에 바꾼 뒤)
+  reloadAll: () => void;
   // 만든 할 일을 돌려줌 (타임박스에서 새 할 일을 만들고 바로 블록에 연결하려면 id가 필요)
   addTodo: (fields: Omit<Todo, 'id' | 'createdAt'>) => Promise<Todo | undefined>;
   // existingId가 있으면 그 할 일(이미 있는 항목)도 같은 반복으로 묶음. dates는 새로 만들 날짜만 (기존 항목 날짜 제외)
@@ -253,6 +257,22 @@ const REALTIME_TABLES: [string, Resource][] = [
   ['user_settings', 'settings'],
 ];
 
+// 알림 서버가 "보냄" 표시만 바꾸는 표: 실시간 알림이 와도 보이는 내용이 그대로면 다시 받지 않음 (rowSignature.ts)
+const SIGNED_TABLES = new Set(['todos', 'schedules', 'timeblocks']);
+
+// 다른 기기가 이 표에서 지웠다고 알려 오면 다시 받을 데이터 종류 (카테고리를 지우면 하위카테고리도 함께 지워짐)
+const DELETE_RESYNC: Record<string, Resource[]> = {
+  todos: ['todos'],
+  categories: ['categories', 'subcategories'],
+  subcategories: ['subcategories'],
+  notes: ['notes'],
+  note_folders: ['noteFolders'],
+  monthly_goals: ['monthlyGoals'],
+  ddays: ['ddays'],
+  schedules: ['schedules'],
+  timeblocks: ['timeblocks'],
+};
+
 const AppContext = createContext<AppContextType | null>(null);
 
 const DEFAULT_SETTINGS: Settings = {
@@ -338,7 +358,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // 화면은 저장 전에 먼저 바뀌므로(낙관적 업데이트), 저장이 실패하면 서버 내용으로 다시 맞춤
   const fetchersRef = useRef<Record<Resource, () => Promise<void>> | null>(null);
   fetchersRef.current = user ? {
-    todos: async () => setTodos((await db.fetchTodos(user.id)).map(toTodo)),
+    todos: async () => { const rows = await db.fetchTodos(user.id); rememberRows('todos', rows); setTodos(rows.map(toTodo)); },
     categories: async () => setCategories((await db.fetchCategories(user.id)).map(toCategory)),
     subcategories: async () => setSubcategories((await db.fetchSubcategories(user.id)).map(toSubcategory)),
     notes: async () => setNotes((await db.fetchNotes(user.id)).map(toNote)),
@@ -346,8 +366,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     settings: async () => { const s = await db.fetchSettings(user.id); if (s) setSettings(toSettings(s)); },
     monthlyGoals: async () => setMonthlyGoals((await db.fetchMonthlyGoals(user.id)).map(toMonthlyGoal)),
     ddays: async () => setDDays((await db.fetchDDays(user.id)).map(toDDay)),
-    schedules: async () => setSchedules((await db.fetchSchedules(user.id)).map(toSchedule)),
-    timeblocks: async () => setTimeblocks(sortTimeBlocks((await db.fetchTimeBlocks(user.id, timeblocksFromRef.current.toISOString())).map(toTimeBlock))),
+    schedules: async () => { const rows = await db.fetchSchedules(user.id); rememberRows('schedules', rows); setSchedules(rows.map(toSchedule)); },
+    timeblocks: async () => {
+      const rows = await db.fetchTimeBlocks(user.id, timeblocksFromRef.current.toISOString());
+      rememberRows('timeblocks', rows);
+      setTimeblocks(sortTimeBlocks(rows.map(toTimeBlock)));
+    },
     notices: async () => setNotices((await db.fetchNotices()).map(toNotice)),
   } : null;
 
@@ -472,6 +496,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           db.fetchTimeBlocks(userId, timeblocksFromRef.current.toISOString()).catch(() => []), // timeblocks 테이블이 아직 없어도(016 전) 나머지는 정상 로드되도록
         ]);
         if (cancelled) return;
+        forgetRows();
+        rememberRows('todos', rawTodos);
+        rememberRows('schedules', rawSchedules);
+        rememberRows('timeblocks', rawTimeBlocks);
         setTodos(rawTodos.map(toTodo));
         setCategories(rawCats.map(toCategory));
         setSubcategories(rawSubcats.map(toSubcategory));
@@ -584,19 +612,69 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     // 다른 기기(폰 ↔ PC)에서 바꾼 내용을 바로 반영. 모든 데이터 종류를 구독함.
+    // 추가/수정 알림이 오면 그 종류를 다시 받되, 다시 받을 필요가 없는 두 경우는 건너뜀:
+    // - 이 기기가 방금 보낸 변경이 되돌아온 것 (화면은 이미 바뀌어 있음)
+    // - 보이는 내용이 그대로인 변경 (알림 서버가 "보냄" 표시만 바꾼 경우)
+    const onRowChange = (table: string, kind: Resource, row: Record<string, unknown> | null | undefined) => {
+      const id = row && typeof row.id === 'string' ? row.id : null;
+      if (row && id) {
+        if (consumeEcho(table, id)) {
+          if (SIGNED_TABLES.has(table)) rememberRows(table, [row], false);
+          return;
+        }
+        if (SIGNED_TABLES.has(table) && isKnownRow(table, row)) return;
+      }
+      resync(kind);
+    };
     let channel = supabase.channel(`user-${user.id}`);
     for (const [table, kind] of REALTIME_TABLES) {
-      // 추가/수정: 내 데이터만 오도록 user_id로 거름
+      // 내 데이터만 오도록 user_id로 거름
       channel = channel
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table, filter: `user_id=eq.${user.id}` }, () => resync(kind))
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table, filter: `user_id=eq.${user.id}` }, () => resync(kind))
-        // 삭제: Supabase는 삭제 알림을 user_id로 거르지 못해서, 지워진 id가 내 화면에 있을 때만 다시 불러옴
-        .on('postgres_changes', { event: 'DELETE', schema: 'public', table }, payload => {
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table, filter: `user_id=eq.${user.id}` }, payload => onRowChange(table, kind, payload.new))
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table, filter: `user_id=eq.${user.id}` }, payload => onRowChange(table, kind, payload.new));
+    }
+    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, () => resync('notices'));
+
+    // 삭제: Supabase는 삭제 알림을 user_id로 거르지 못해서, 구독하면 다른 사람이 지울 때마다 접속한 모두에게 알림이 감.
+    // 그래서 삭제는 DB 알림을 구독하지 않고, 지운 기기가 내 계정 채널로 "이 표에서 지웠음"만 직접 알림 (받은 기기는 그 종류를 다시 받음).
+    // 내용은 표 이름뿐이고, 받는 쪽은 서버에서 다시 받을 뿐이라 잘못된 알림이 와도 데이터는 바뀌지 않음
+    const deletes = supabase.channel(`user-deletes-${user.id}`);
+    deletes.on('broadcast', { event: 'deleted' }, message => {
+      const table = (message.payload as { table?: unknown } | undefined)?.table;
+      for (const kind of (typeof table === 'string' && DELETE_RESYNC[table]) || []) resync(kind);
+    });
+    // 여러 개를 한꺼번에 지워도 표마다 한 번만 알림
+    const deletedTables = new Set<string>();
+    let deleteTimer: ReturnType<typeof setTimeout> | undefined;
+    const offOwnDelete = onOwnDelete(table => {
+      if (!DELETE_RESYNC[table]) return;
+      deletedTables.add(table);
+      clearTimeout(deleteTimer);
+      deleteTimer = setTimeout(() => {
+        for (const t of deletedTables) {
+          // 실시간 연결이 붙어 있으면 그 연결로, 아니면 일반 요청으로 보냄
+          const sent = deletes.state === 'joined'
+            ? deletes.send({ type: 'broadcast', event: 'deleted', payload: { table: t } })
+            : deletes.httpSend('deleted', { table: t });
+          void Promise.resolve(sent).catch(() => { /* 못 보내도 다른 기기는 화면을 다시 켤 때 맞춰짐 */ });
+        }
+        deletedTables.clear();
+      }, 250);
+    });
+    // 프로젝트 설정이 공개 채널을 막아 둔 경우에만 예전 방식(DB 삭제 알림 구독)으로 돌아감
+    let deleteFallback: RealtimeChannel | null = null;
+    deletes.subscribe((status, err) => {
+      if (status !== 'CHANNEL_ERROR' || deleteFallback || !/private|unauthori[sz]ed|denied/i.test(err?.message ?? '')) return;
+      let fallback = supabase.channel(`user-${user.id}-db-deletes`);
+      for (const [table, kind] of REALTIME_TABLES) {
+        fallback = fallback.on('postgres_changes', { event: 'DELETE', schema: 'public', table }, payload => {
           const id = (payload.old as { id?: string } | null)?.id;
           if (id && localIdsRef.current[kind]?.some(item => item.id === id)) resync(kind);
         });
-    }
-    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, () => resync('notices'));
+      }
+      fallback.subscribe();
+      deleteFallback = fallback;
+    });
 
     // 연결이 끊겼다가 다시 붙으면(폰 잠금 해제, 네트워크 전환 등) 그 사이 놓친 변경을 전부 다시 불러옴
     let subscribedOnce = false;
@@ -607,7 +685,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     channelRef.current = channel;
-    return () => { channel.unsubscribe(); };
+    return () => {
+      offOwnDelete();
+      clearTimeout(deleteTimer);
+      channel.unsubscribe();
+      deletes.unsubscribe();
+      deleteFallback?.unsubscribe();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
@@ -814,7 +898,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // 블록이 하나뿐이고 할 일에 끝 시간이 있으면 블록 길이도 할 일 시간에 맞춤
       const newEndMin = linked.length === 1 && newTime ? timeRangeEnd(newTime, 'endTime' in updates ? updates.endTime : before.endTime) : null;
       const endChanged = 'endTime' in updates && (updates.endTime ?? null) !== (before.endTime ?? null);
-      const length = endChanged && newEndMin !== null ? newEndMin - (parseMinutes(newTime ?? '') ?? 0) : span.endMin - span.startMin;
+      const length = endChanged && newEndMin !== null ? newEndMin - (parseMinutes(newTime ?? '') ?? 0) : spanMinutes(span);
       // 시간이 바뀌면: 원래 시간이 있었으면 그만큼 같이 밀고(여러 번에 나눠 잡은 블록도 간격 유지),
       // 없었으면 블록이 하나일 때만 새 시각으로
       const oldMin = before.startTime ? parseMinutes(before.startTime) : null;
@@ -824,7 +908,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (oldMin !== null) startMin = span.startMin + (newMin - oldMin);
         else if (linked.length === 1) startMin = newMin;
       } else if (endChanged && newMin !== null && linked.length === 1) startMin = newMin;
-      startMin = Math.max(0, Math.min(startMin, DAY_MINUTES - length));
+      // 자정을 넘기던 블록은 넘긴 채로 옮김 (그 밖에는 그날 안에 들어오게)
+      startMin = Math.max(0, Math.min(startMin, span.overflowMin ? DAY_MINUTES - SNAP_MINUTES : DAY_MINUTES - length));
       const range = spanToRange(newDate, startMin, startMin + length);
       if (range.startAt === block.startAt && range.endAt === block.endAt) continue;
       timeblocksRef.current = timeblocksRef.current.map(b => b.id === block.id ? { ...b, ...range } : b);
@@ -1238,6 +1323,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (from >= loadedFrom) return;
     timeblocksFromRef.current = from;
     const rows = await db.fetchTimeBlocks(user.id, from.toISOString(), loadedFrom.toISOString()).catch(() => []);
+    rememberRows('timeblocks', rows, false);
     setTimeblocks(prev => {
       const known = new Set(prev.map(b => b.id));
       return sortTimeBlocks([...prev, ...rows.map(toTimeBlock).filter(b => !known.has(b.id))]);
@@ -1301,7 +1387,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider value={{
       todos: shownTodos, categories, subcategories, notes, noteFolders, settings, monthlyGoals: shownGoals, ddays: shownDDays, schedules: shownSchedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
-      loadError, retryLoad,
+      loadError, retryLoad, reloadAll: resyncAll,
       addTodo: guard(addTodo, T, true),
       addTodoSeries: guard(addTodoSeries, T, true),
       addPlanTodos: guard(addPlanTodos, T, true),

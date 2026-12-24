@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns';
-import { getBlockSpan, parseMinutes } from './timebox';
+import { getBlockSpans, parseMinutes } from './timebox';
 import type { ScheduleItem, TimeBlock, Todo } from '../types';
 
 // 홈 화면 요약 카드에 쓰는 숫자들. 따로 저장하지 않고 할 일·일정·타임박스에서 그때그때 계산.
@@ -96,11 +96,13 @@ export function timeboxMinutes(blocks: TimeBlock[], todayKey: string, isDone: (b
   let planned = 0;
   let done = 0;
   for (const b of blocks) {
-    const span = getBlockSpan(b);
-    if (span.dateKey !== todayKey) continue;
-    const len = span.endMin - span.startMin;
-    planned += len;
-    if (isDone(b)) done += len;
+    // 자정을 넘기는 블록은 오늘에 걸친 만큼만 셈
+    for (const span of getBlockSpans(b)) {
+      if (span.dateKey !== todayKey) continue;
+      const len = span.endMin - span.startMin;
+      planned += len;
+      if (isDone(b)) done += len;
+    }
   }
   return { planned, done };
 }

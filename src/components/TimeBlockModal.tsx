@@ -11,7 +11,7 @@ import { buildRecurringDates } from '../lib/recurrence';
 import type { RepeatRule } from '../lib/recurrence';
 import {
   BLOCK_COLORS, DEFAULT_BLOCK_COLOR, DAY_MINUTES, REMIND_OPTIONS,
-  durationLabel, formatMinutes, getBlockSpan, parseMinutes, spanToRange,
+  durationLabel, endAfterStart, endLabel, formatMinutes, getBlockSpan, parseMinutes, spanEndClock, spanMinutes, spanToRange,
 } from '../lib/timebox';
 import type { TimeBlock, Todo } from '../types';
 import { LIMITS } from '../lib/limits';
@@ -64,7 +64,8 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
   const [todoId, setTodoId] = useState<string | null>(block?.todoId ?? draft?.todoId ?? null);
   const [dateKey, setDateKey] = useState(initial.dateKey);
   const [start, setStart] = useState(formatMinutes(initial.startMin));
-  const [end, setEnd] = useState(formatMinutes(initial.endMin % DAY_MINUTES));
+  // 끝 시간 칸에는 시계 시각만 (자정은 00:00, 자정을 넘긴 블록은 다음 날의 시각)
+  const [end, setEnd] = useState(formatMinutes(spanEndClock(initial) % DAY_MINUTES));
   const [color, setColor] = useState(block?.color ?? DEFAULT_BLOCK_COLOR);
   const [remind, setRemind] = useState<number | null>(block ? block.remindMinutes : 0);
   const [picking, setPicking] = useState(false);
@@ -114,8 +115,9 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
   const todoCat = todo?.categoryId ? categories.find(c => c.id === todo.categoryId) : undefined;
 
   const startMin = parseMinutes(start);
-  const endMin = parseMinutes(end, true);
-  const validTime = startMin !== null && endMin !== null && endMin > startMin;
+  // 끝 시간이 시작보다 이르면 다음 날로 이어짐 (23:30 ~ 00:30). endMin 은 시작한 날 0시부터 센 분이라 1440을 넘을 수 있음
+  const endMin = endAfterStart(startMin, parseMinutes(end));
+  const validTime = startMin !== null && endMin !== null;
   const effectiveTitle = todo ? todo.title : title.trim();
   const canSave = validTime && Boolean(effectiveTitle) && Boolean(dateKey) && !saving && (!repeating || repeatDates.length > 0);
 
@@ -127,7 +129,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
 
   function applyDuration(minutes: number) {
     if (startMin === null) return;
-    setEnd(formatMinutes(Math.min(DAY_MINUTES, startMin + minutes) % DAY_MINUTES));
+    setEnd(formatMinutes((startMin + minutes) % DAY_MINUTES));
   }
 
   // 시작 시간을 바꾸면 길이는 그대로 두고 끝 시간도 같이 밀어줌
@@ -136,8 +138,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
     setStart(value);
     const next = parseMinutes(value);
     if (next === null || prevStart === null || endMin === null) return;
-    const length = endMin - prevStart;
-    if (length > 0) setEnd(formatMinutes(Math.min(DAY_MINUTES, next + length) % DAY_MINUTES));
+    setEnd(formatMinutes((next + (endMin - prevStart)) % DAY_MINUTES));
   }
 
   function toggleAddToList() {
@@ -165,7 +166,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
       if (isEdit && inSeries && scope !== 'one' && seriesId) {
         // 시간을 바꿨을 때만 회차들의 시각을 바꿈 (따로 옮겨 둔 회차가 제목만 고쳐도 원래 시간으로 돌아가지 않게)
         const initialSpan = getBlockSpan(block);
-        const timeChanged = startMin !== initialSpan.startMin || endMin !== initialSpan.endMin;
+        const timeChanged = startMin !== initialSpan.startMin || endMin - startMin !== spanMinutes(initialSpan);
         await updateTimeBlockSeries(seriesId, scopeFrom, { ...seriesFields, ...(timeChanged ? { startMin, endMin } : {}) });
         // 날짜 변경은 이 블록에만 적용
         if (dateKey !== initialSpan.dateKey) await updateTimeBlock(block.id, { startAt: range.startAt, endAt: range.endAt });
@@ -340,7 +341,9 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
                 );
               })}
               <span className={`ml-auto text-xs tabular-nums ${validTime ? 'text-gray-500 dark:text-gray-400' : 'text-red-500'}`}>
-                {validTime ? durationLabel(endMin! - startMin!) : '끝 시간이 시작보다 늦어야 해요'}
+                {!validTime ? '끝 시간을 시작 시간과 다르게 정해 주세요'
+                  : endMin! > DAY_MINUTES ? `${endLabel(endMin!)}까지 · ${durationLabel(endMin! - startMin!)}`
+                  : durationLabel(endMin! - startMin!)}
               </span>
             </div>
             {isEdit && (
