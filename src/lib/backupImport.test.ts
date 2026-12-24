@@ -138,4 +138,20 @@ describe('buildImportPlan', () => {
     expect(await code(JSON.stringify({ format: 'something-else', todos: [] }))).toBe('wrong-format');
     expect(await code(JSON.stringify({ format: BACKUP_FORMAT }))).toBe('ok'); // 빈 백업
   });
+
+  it('달력에 없는 날짜는 받지 않음 (꼭 있어야 하는 날짜면 그 줄을 건너뛰고, 없어도 되는 날짜면 비움)', async () => {
+    const plan = await buildImportPlan(JSON.stringify({
+      format: BACKUP_FORMAT,
+      ddays: [
+        { id: id(31), user_id: ME, title: '없는 날', target_date: '2026-02-31' },
+        { id: id(32), user_id: ME, title: '윤년 아님', target_date: '2027-02-29' },
+        { id: id(33), user_id: ME, title: '윤년', target_date: '2028-02-29' },
+        { id: id(34), user_id: ME, title: '0년', target_date: '0000-01-01' },
+      ],
+      todos: [{ id: id(41), user_id: ME, title: '날짜가 틀린 할 일', date: '2026-04-31', due_date: '2026-06-31', sort_order: 0 }],
+    }), ME, empty);
+    expect(plan.rows.ddays.map(r => r.title)).toEqual(['윤년']);
+    expect(plan.counts.ddays.invalid).toBe(3);
+    expect(plan.rows.todos[0]).toMatchObject({ id: id(41), date: null, due_date: null });
+  });
 });

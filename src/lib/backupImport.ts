@@ -94,7 +94,12 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
-const isDate = (v: unknown): v is string => typeof v === 'string' && DATE.test(v);
+// 모양만 맞고 달력에 없는 날짜(2월 31일 등)는 받지 않음: DB 가 그 줄에서 오류를 내면 같은 묶음의 멀쩡한 줄까지 못 들어감
+function isDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !DATE.test(v) || v < '0001-01-01') return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
 const bool = (v: unknown) => v === true;
 const int = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isInteger(v) && Math.abs(v) <= 2_000_000_000 ? v : fallback);
 
