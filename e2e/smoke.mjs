@@ -1005,6 +1005,8 @@ try {
       await input.fill('참고문헌 정리');
       await input.press('Enter');
       await wrote(w => w.startsWith('POST todos') && w.includes('참고문헌 정리') && w.includes('"subcategory_id":"s-paper"'), '논문에 추가');
+      // 저장 요청이 나간 뒤 저장이 끝나야 입력칸이 비워지므로 잠깐 기다림 (CI가 느리면 바로 보면 아직 글자가 남아 있음)
+      for (let i = 0; i < 30 && (await input.inputValue()); i++) await page.waitForTimeout(100);
       if (!(await input.isVisible()) || await input.inputValue()) throw new Error('추가한 뒤 입력칸이 비어서 열려 있어야 함');
       await input.press('Escape');
       if (await input.isVisible()) throw new Error('Esc로 입력칸이 닫혀야 함');
