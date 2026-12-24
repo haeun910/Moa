@@ -242,7 +242,8 @@ export default function SettingsPage() {
   async function handleSignOut() {
     if (unsent > 0 && !confirmSignOut) { setConfirmSignOut(true); return; }
     setSigningOut(true);
-    await signOut();
+    // 로그아웃되면 이 화면이 사라짐. 끝내 실패했을 때만 버튼을 다시 누를 수 있게 되돌림
+    try { await signOut(); } finally { setSigningOut(false); }
   }
 
   async function handleInstallClick() {

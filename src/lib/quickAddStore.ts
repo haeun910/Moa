@@ -31,3 +31,16 @@ export function subscribeQuickAdd(listener: Listener): () => void {
   listener(current);
   return () => { listeners.delete(listener); };
 }
+
+// 쓰다가 닫은 글: 바깥을 잘못 눌러 시트가 닫혀도 다시 열면 이어서 쓸 수 있게 잠깐 기억함
+// (앱을 새로 열면 사라짐. 추가를 마치면 비워짐)
+export interface QuickAddDraft { title: string; notes: string }
+let draft: QuickAddDraft | null = null;
+
+export function saveQuickAddDraft(next: QuickAddDraft) {
+  draft = next.title.trim() || next.notes.trim() ? next : null;
+}
+
+export function readQuickAddDraft(): QuickAddDraft | null {
+  return draft;
+}

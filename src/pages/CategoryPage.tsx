@@ -9,6 +9,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { DragEndEvent } from '@dnd-kit/core';
+import { showToast } from '../lib/toast';
 import { useApp } from '../context/AppContext';
 import type { Category, Subcategory } from '../types';
 import { LIMITS } from '../lib/limits';
@@ -31,6 +32,8 @@ function SortableSubcategoryRow({
   onDelete: () => void;
   onCancelDelete: () => void;
 }) {
+  const { todos } = useApp();
+  const todoCount = todos.filter(t => t.subcategoryId === sc.id).length;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sc.id });
   const style = { transform: CSS.Transform.toString(transform), transition };
 
@@ -60,7 +63,8 @@ function SortableSubcategoryRow({
   }
 
   return (
-    <div ref={setNodeRef} style={style} className={`flex items-center gap-2 py-1 ${isDragging ? 'opacity-50' : ''}`}>
+    <div ref={setNodeRef} style={style} className={isDragging ? 'opacity-50' : ''}>
+    <div className="flex items-center gap-2 py-1">
       <span {...listeners} {...attributes} className="text-gray-300 dark:text-gray-600 cursor-grab active:cursor-grabbing touch-none flex-shrink-0">
         <GripVertical size={13} />
       </span>
@@ -69,20 +73,26 @@ function SortableSubcategoryRow({
         {sc.notes && <span className="block text-11px text-gray-400 dark:text-gray-500 whitespace-pre-line break-words line-clamp-3">{sc.notes}</span>}
       </span>
       <button onClick={onStartEdit} aria-label={`${sc.name} 편집`}
-        className="text-gray-400 hover:text-leaf-500 transition-colors p-1 flex-shrink-0">
+        className="text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
         <Edit2 size={12} />
       </button>
       {confirmDelete ? (
         <div className="flex items-center gap-1 flex-shrink-0">
-          <button onClick={onCancelDelete} className="text-10px px-1.5 py-1 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500">취소</button>
-          <button onClick={onDelete} className="text-10px px-1.5 py-1 rounded-md bg-red-500 text-white font-medium">삭제</button>
+          <button onClick={onCancelDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
+          <button onClick={onDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-red-500 text-white font-medium">삭제</button>
         </div>
       ) : (
         <button onClick={onDelete} aria-label={`${sc.name} 삭제`}
-          className="text-gray-400 hover:text-red-500 transition-colors p-1 flex-shrink-0">
+          className="text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
           <Trash2 size={12} />
         </button>
       )}
+    </div>
+    {confirmDelete && (
+      <p role="alert" className="pb-1.5 text-xs leading-relaxed text-red-600 dark:text-red-400">
+        {todoCount > 0 ? `할 일 ${todoCount}개는 지워지지 않고 하위 분류만 풀려요. ` : ''}지우면 되돌릴 수 없어요.
+      </p>
+    )}
     </div>
   );
 }
@@ -104,13 +114,24 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
   );
 
   function startEdit(sc: Subcategory) { setEditingId(sc.id); setEditName(sc.name); setEditNotes(sc.notes ?? ''); setConfirmDeleteId(null); }
+  // 같은 카테고리 안에 같은 이름이 또 생기면 목록에서 구분할 수 없으므로 막음
+  function nameTaken(name: string, exceptId?: string) {
+    const taken = subcategories.some(s => s.categoryId === categoryId && s.id !== exceptId && s.name.trim() === name);
+    if (taken) showToast(`'${name}' 하위카테고리가 이미 있어요`, 'info');
+    return taken;
+  }
   async function saveEdit() {
-    if (editingId && editName.trim()) await updateSubcategory(editingId, { name: editName.trim(), notes: editNotes.trim() || null });
+    const name = editName.trim();
+    if (editingId && name) {
+      if (nameTaken(name, editingId)) return;
+      await updateSubcategory(editingId, { name, notes: editNotes.trim() || null });
+    }
     setEditingId(null);
   }
   async function handleAdd() {
     const name = newName.trim();
     if (!name) { setAdding(false); return; }
+    if (nameTaken(name)) return;
     await addSubcategory(categoryId, name);
     setNewName(''); setAdding(false);
   }
@@ -199,12 +220,22 @@ interface ItemProps {
   onCancelDelete: () => void;
 }
 
+// 카테고리를 지우면 실제로 무슨 일이 생기는지 (하위카테고리는 함께 지워지고 할 일은 분류만 풀림)
+function deleteCategoryWarning(subcatCount: number, todoCount: number): string {
+  const parts: string[] = [];
+  if (subcatCount > 0) parts.push(`하위카테고리 ${subcatCount}개가 함께 지워져요`);
+  if (todoCount > 0) parts.push(`할 일 ${todoCount}개는 지워지지 않고 분류 없음으로 바뀌어요`);
+  if (parts.length === 0) return '지우면 되돌릴 수 없어요.';
+  return `${parts.join('. ')}. 되돌릴 수 없어요.`;
+}
+
 function SortableCategoryItem({
   cat, editingId, editName, editColor, editDescription, confirmDeleteId,
   onStartEdit, onSaveEdit, onCancelEdit, onEditName, onEditColor, onEditDescription, onDelete, onCancelDelete,
 }: ItemProps) {
-  const { subcategories } = useApp();
+  const { subcategories, todos } = useApp();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: cat.id });
+  const todoCount = todos.filter(t => t.categoryId === cat.id).length;
   const style = { transform: CSS.Transform.toString(transform), transition };
   const [showSubcats, setShowSubcats] = useState(false);
   const subcatCount = subcategories.filter(s => s.categoryId === cat.id).length;
@@ -262,33 +293,38 @@ function SortableCategoryItem({
           {cat.isDefault && (
             <span className="text-10px text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-md">기본</span>
           )}
-          <button onClick={() => setShowSubcats(v => !v)} aria-label="하위카테고리 관리"
+          <button onClick={() => setShowSubcats(v => !v)} aria-label="하위카테고리 관리" aria-expanded={showSubcats}
             title="하위카테고리 관리"
-            className="flex items-center gap-0.5 text-gray-400 hover:text-leaf-500 transition-colors p-1">
+            className="flex items-center gap-0.5 text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:py-3 touch:px-2 touch:-m-1">
             <Layers size={13} />
             {subcatCount > 0 && <span className="text-10px font-semibold">{subcatCount}</span>}
             {showSubcats ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
           <button onClick={() => { onStartEdit(cat.id); onCancelDelete(); }} aria-label={`${cat.name} 편집`}
-            className="text-gray-400 hover:text-leaf-500 transition-colors p-1">
+            className="text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1">
             <Edit2 size={14} />
           </button>
           {confirmDeleteId === cat.id ? (
             <div className="flex items-center gap-1">
               <button onClick={onCancelDelete}
-                className="text-11px px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500">취소</button>
+                className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
               <button onClick={() => onDelete(cat.id)}
-                className="text-11px px-2 py-1 rounded-lg bg-red-500 text-white font-medium">삭제</button>
+                className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-red-500 text-white font-medium">삭제</button>
             </div>
           ) : (
             <button onClick={() => onDelete(cat.id)} aria-label={`${cat.name} 삭제`}
-              className="text-gray-400 hover:text-red-500 transition-colors p-1">
+              className="text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1">
               <Trash2 size={14} />
             </button>
           )}
         </div>
       )}
     </div>
+    {confirmDeleteId === cat.id && editingId !== cat.id && (
+      <p role="alert" className="px-4 pb-3 -mt-1 text-xs leading-relaxed text-red-600 dark:text-red-400">
+        {deleteCategoryWarning(subcatCount, todoCount)}
+      </p>
+    )}
     {showSubcats && editingId !== cat.id && <SubcategoryManager categoryId={cat.id} />}
     </div>
   );
@@ -320,16 +356,26 @@ export default function CategoryPage() {
     setShowAdd(false);
   }
 
+  // 같은 이름의 카테고리가 또 생기면 목록과 선택 칩에서 구분할 수 없으므로 막음
+  function nameTaken(name: string, exceptId?: string) {
+    const taken = categories.some(c => c.id !== exceptId && c.name.trim() === name);
+    if (taken) showToast(`'${name}' 카테고리가 이미 있어요`, 'info');
+    return taken;
+  }
+
   function saveEdit() {
-    if (editingId && editName.trim()) {
-      updateCategory(editingId, { name: editName.trim(), color: editColor, description: editDescription.trim() || null });
+    const name = editName.trim();
+    if (editingId && name) {
+      if (nameTaken(name, editingId)) return;
+      updateCategory(editingId, { name, color: editColor, description: editDescription.trim() || null });
     }
     setEditingId(null);
   }
 
   async function handleAdd() {
-    if (!newName.trim()) return;
-    await addCategory(newName.trim(), newColor, newDescription.trim() || undefined);
+    const name = newName.trim();
+    if (!name || nameTaken(name)) return;
+    await addCategory(name, newColor, newDescription.trim() || undefined);
     setNewName(''); setNewColor(PRESET_COLORS[0]); setNewDescription(''); setShowAdd(false);
   }
 

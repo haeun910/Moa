@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, ADMIN_USER_ID } from '../lib/supabase';
 import type { DbTodo, DbCategory, DbSubcategory, DbNote, DbNoteFolder, DbSettings, DbMonthlyGoal, DbDDay, DbSchedule, DbTimeBlock, DbNotice } from '../lib/supabase';
@@ -12,6 +12,7 @@ import { offlineStore } from '../lib/offlineStore';
 import { snapshotKey } from '../lib/offlineData';
 import { reportError } from '../lib/monitoring';
 import { createSerialWriter } from '../lib/serialWrites';
+import { restoreLeftoverDelete, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
 import { timeRangeEnd } from '../lib/timeRange';
 import { DAY_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanToRange } from '../lib/timebox';
 import { applyFontScale } from '../lib/fontScale';
@@ -77,6 +78,9 @@ function toTimeBlock(b: DbTimeBlock): TimeBlock {
     completed: b.completed, remindMinutes: b.remind_minutes, createdAt: b.created_at, seriesId: b.series_id ?? null,
   };
 }
+
+// 저장소로 보낸 할 일을 이 시간 안에 원래 날짜로 되돌리면 지웠던 타임박스도 되살림 (되돌리기 알림은 5초 동안 보임)
+const RESTORE_BLOCKS_WITHIN_MS = 30_000;
 
 function sortTimeBlocks(list: TimeBlock[]): TimeBlock[] {
   return [...list].sort((a, b) => a.startAt.localeCompare(b.startAt));
@@ -290,6 +294,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const channelRef = useRef<RealtimeChannel | null>(null);
 
+  // "되돌리기"를 기다리는 동안 숨겨 둔 항목: 어느 화면에서도 지워진 것으로 보이게 함 (실제 삭제는 잠시 뒤)
+  const pendingDeleteIds = usePendingDeleteIds();
+  const shownTodos = useMemo(() => pendingDeleteIds.size ? todos.filter(t => !pendingDeleteIds.has(t.id)) : todos, [todos, pendingDeleteIds]);
+  const shownSchedules = useMemo(() => pendingDeleteIds.size ? schedules.filter(s => !pendingDeleteIds.has(s.id)) : schedules, [schedules, pendingDeleteIds]);
+  const shownDDays = useMemo(() => pendingDeleteIds.size ? ddays.filter(d => !pendingDeleteIds.has(d.id)) : ddays, [ddays, pendingDeleteIds]);
+  const shownGoals = useMemo(() => pendingDeleteIds.size ? monthlyGoals.filter(g => !pendingDeleteIds.has(g.id)) : monthlyGoals, [monthlyGoals, pendingDeleteIds]);
+
   // ── 서버에서 다시 불러오기 (여러 기기 동기화 / 저장 실패 시 원상복구에 공통 사용) ──
   // 화면은 저장 전에 먼저 바뀌므로(낙관적 업데이트), 저장이 실패하면 서버 내용으로 다시 맞춤
   const fetchersRef = useRef<Record<Resource, () => Promise<void>> | null>(null);
@@ -407,6 +418,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       // 지난번에 보내지 못한 변경이 있으면 먼저 보냄 (안 그러면 서버에서 불러온 내용에 그 변경이 빠져 보임)
       await loadOutbox();
+      // 지우자마자 앱을 닫아 끝내지 못한 삭제도 마저 지움 (안 그러면 지운 항목이 다시 나타남)
+      await finishLeftoverDeletes();
       if (pendingFor(userId) > 0) await drainOutbox();
       if (cancelled) return;
       if (pendingFor(userId) > 0 && await loadSnapshot()) return;
@@ -720,15 +733,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [updateTodo]);
 
+  // 저장소로 보내며 지운 연결 블록 (할 일 id → 원래 날짜와 블록). 곧바로 되돌릴 때 다시 만드는 데 씀
+  const removedBlocksRef = useRef(new Map<string, { date: string; blocks: TimeBlock[]; at: number }>());
+
   // 할 일의 날짜·시간을 바꾸면, 원래 날짜에 잡아 둔 연결 블록도 같이 옮김
   // (날짜만 바뀌면 같은 시각 그대로 새 날짜로, 시간이 바뀌면 길이는 그대로 두고 새 시각으로.
   //  저장소로 보내 날짜가 없어지면 그 날의 블록은 지움)
   async function followTodoWithBlocks(before: Todo, updates: Partial<Omit<Todo, 'id' | 'createdAt'>>) {
+    // 저장소로 보냈다가 곧바로 원래 날짜로 되돌리면("되돌리기") 그때 지웠던 블록도 되살림
+    if (!before.date && updates.date) {
+      const stash = removedBlocksRef.current.get(before.id);
+      removedBlocksRef.current.delete(before.id);
+      if (stash && stash.date === updates.date && Date.now() - stash.at <= RESTORE_BLOCKS_WITHIN_MS && user) {
+        for (const block of stash.blocks) {
+          const row = await db.createTimeBlock(user.id, {
+            title: block.title, todo_id: block.todoId, color: block.color, start_at: block.startAt, end_at: block.endAt,
+            remind_minutes: block.remindMinutes, completed: block.completed,
+          });
+          const restored = toTimeBlock(row);
+          timeblocksRef.current = sortTimeBlocks([...timeblocksRef.current, restored]);
+          setTimeblocks(prev => sortTimeBlocks([...prev, restored]));
+        }
+      }
+      return;
+    }
     if (!before.date || !('date' in updates || 'startTime' in updates || 'endTime' in updates)) return;
     const newDate = 'date' in updates ? updates.date ?? null : before.date;
     const newTime = 'startTime' in updates ? updates.startTime ?? null : before.startTime ?? null;
     const timeChanged = 'startTime' in updates && newTime !== (before.startTime ?? null) && newTime !== null;
     const linked = timeblocksRef.current.filter(b => b.todoId === before.id && !b.seriesId && getBlockSpan(b).dateKey === before.date);
+    if (!newDate && linked.length > 0) removedBlocksRef.current.set(before.id, { date: before.date, blocks: linked, at: Date.now() });
     for (const block of linked) {
       if (!newDate) {
         timeblocksRef.current = timeblocksRef.current.filter(b => b.id !== block.id);
@@ -1226,7 +1260,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      todos, categories, subcategories, notes, noteFolders, settings, monthlyGoals, ddays, schedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
+      todos: shownTodos, categories, subcategories, notes, noteFolders, settings, monthlyGoals: shownGoals, ddays: shownDDays, schedules: shownSchedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
       loadError, retryLoad,
       addTodo: guard(addTodo, T, true),
       addTodoSeries: guard(addTodoSeries, T, true),
@@ -1284,6 +1318,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AppContext.Provider>
   );
+}
+
+// 지난번에 "되돌리기"를 기다리다 앱이 닫혀 끝내지 못한 삭제를 마저 함.
+// 이미 지워진 항목을 또 지워도 아무 일이 없고, 다른 계정의 항목은 접근 규칙(RLS)이 막음
+async function finishLeftoverDeletes() {
+  for (const entry of takeLeftoverDeletes()) {
+    try {
+      if (entry.kind === 'todo') {
+        await db.deleteTimeBlocksForTodos([entry.id]);
+        await db.deleteTodo(entry.id);
+      } else if (entry.kind === 'schedule') await db.deleteSchedule(entry.id);
+      else if (entry.kind === 'dday') await db.deleteDDay(entry.id);
+      else await db.deleteMonthlyGoal(entry.id);
+    } catch (err) {
+      restoreLeftoverDelete(entry);
+      reportError(err, 'leftover delete');
+    }
+  }
 }
 
 export function useApp() {

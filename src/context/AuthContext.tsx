@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { createClient } from '@supabase/supabase-js';
-import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase';
+import { supabase, supabaseUrl, supabaseAnonKey, forgetStoredSession } from '../lib/supabase';
 import { deleteGuestAccount } from '../lib/db';
 import { reportError } from '../lib/monitoring';
 import { setMonitoringUser } from '../lib/monitoring';
@@ -141,9 +141,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function signOut() {
     const userId = user?.id;
-    // 이 기기로 이전 계정의 알림이 계속 오지 않도록 로그아웃 전에 알림 구독을 정리
-    await disablePush().catch(() => {});
-    await supabase.auth.signOut();
+    // 이 기기로 이전 계정의 알림이 계속 오지 않도록 로그아웃 전에 알림 구독을 정리 (오래 걸리면 기다리지 않음)
+    await Promise.race([disablePush().catch(() => {}), new Promise(resolve => setTimeout(resolve, 4000))]);
+    // 이 기기만 로그아웃 (다른 기기에서 쓰던 로그인은 그대로 둠)
+    const { error } = await supabase.auth.signOut({ scope: 'local' }).catch(e => ({ error: e as Error }));
+    if (error) {
+      // 인터넷이 끊겨 서버에 닿지 못해도 이 기기에서는 반드시 로그아웃되어야 함
+      // (같이 쓰는 컴퓨터에서 로그아웃한 줄 알고 자리를 뜨는 일이 없게)
+      forgetStoredSession();
+      setSession(null);
+      setUser(null);
+      setPasswordRecovery(false);
+    }
     // 같은 기기를 다른 사람이 쓸 수 있으므로, 이 기기에 남겨 둔 내용(오프라인용)도 지움
     if (userId) await clearOfflineData(userId);
   }

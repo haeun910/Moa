@@ -23,6 +23,7 @@ import { useEscapeKey } from '../hooks/useEscapeKey';
 import { clearPlanRequest, peekPlanRequest } from '../lib/placement';
 import type { PlanTab } from '../lib/placement';
 import { showToast } from '../lib/toast';
+import { deleteWithUndo, shortTitle } from '../lib/undoableDelete';
 import { DAY_LABELS, weekdayTone } from '../lib/calendarStyle';
 import { savedCalendarView } from '../lib/calendarView';
 import { openSearch } from '../lib/searchStore';
@@ -286,9 +287,17 @@ export default function TodayPage() {
     }
   }
 
-  async function removeDday(d: DDay) {
-    if (d.fromTodoId) await updateTodo(d.fromTodoId, { isDday: false });
-    else await deleteDDay(d.id);
+  // 한 번 눌러 지우는 대신 5초 동안 되돌릴 수 있음 (할 일에서 온 D-Day는 표시만 끔)
+  function removeDday(d: DDay) {
+    if (d.fromTodoId) {
+      const todoId = d.fromTodoId;
+      const off = updateTodo(todoId, { isDday: false });
+      showToast(`'${shortTitle(d.title)}'의 D-Day 표시를 껐어요`, 'info', 5000, {
+        label: '되돌리기', onClick: () => { void off.then(() => updateTodo(todoId, { isDday: true })); },
+      });
+    } else {
+      deleteWithUndo('dday', d.id, d.title, () => deleteDDay(d.id));
+    }
   }
 
   // 홈 화면에서: 저장소로 다시 보내거나 다른 날짜로 옮기기
@@ -480,7 +489,7 @@ export default function TodayPage() {
           >
             {g.title}
           </button>
-          <button onClick={() => deleteMonthlyGoal(g.id)} aria-label="목표 삭제"
+          <button onClick={() => deleteWithUndo('goal', g.id, g.title, () => deleteMonthlyGoal(g.id))} aria-label="목표 삭제"
             className="p-1.5 -m-1.5 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-600 transition-all">
             <X size={13} />
           </button>

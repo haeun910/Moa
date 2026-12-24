@@ -3,7 +3,6 @@ import { ko } from 'date-fns/locale';
 import { Clock10, Plus } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { progressOf } from '../../lib/homeStats';
-import { usePendingDeleteIds } from '../../lib/pendingDelete';
 import { openQuickAdd } from '../../lib/quickAddStore';
 import { ddayLabel, todayKey } from '../../lib/timeLabel';
 import type { DDay, ScheduleItem, Todo } from '../../types';
@@ -25,13 +24,11 @@ export default function MobileDaySheet({ date, todos, schedules, ddays, holiday,
   onClose: () => void;
 }) {
   const { toggleSchedule } = useApp();
-  const hiddenIds = usePendingDeleteIds();
-  const visible = todos.filter(t => !hiddenIds.has(t.id));
-  const progress = progressOf(visible);
+  const progress = progressOf(todos);
   const day = parseISO(date);
   const isToday = date === todayKey();
   const dateLabel = format(day, 'M월 d일', { locale: ko });
-  const empty = visible.length === 0 && schedules.length === 0 && ddays.length === 0;
+  const empty = todos.length === 0 && schedules.length === 0 && ddays.length === 0;
   const sorted = [...schedules].sort((a, b) => Number(a.completed) - Number(b.completed) || (a.startTime ?? '').localeCompare(b.startTime ?? ''));
 
   return (
@@ -88,7 +85,7 @@ export default function MobileDaySheet({ date, todos, schedules, ddays, holiday,
               {sorted.map(s => <MobileScheduleRow key={s.id} schedule={s} dayKey={date} dim={s.completed} onOpen={() => onOpenSchedule(s)} onToggle={() => { void toggleSchedule(s.id); }} />)}
             </ul>
           )}
-          <MobileTodoList todos={visible} listDate={date} onEdit={onEditTodo} />
+          <MobileTodoList todos={todos} listDate={date} onEdit={onEditTodo} />
         </>
       )}
     </MobileSheet>

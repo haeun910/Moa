@@ -152,6 +152,24 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
   }
 
+  // 창을 닫거나 새로 고치거나 다른 앱으로 넘어갈 때: 자동 저장을 기다리지 않고 바로 저장
+  // (안 그러면 마지막에 친 글이 저장 전에 사라짐)
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    function saveNow() {
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      void saveRef.current();
+    }
+    function onVisibility() { if (document.visibilityState === 'hidden') saveNow(); }
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', saveNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', saveNow);
+    };
+  }, []);
+
   // 다른 메모로 넘어가거나 닫을 때: 남은 변경은 바로 저장, 내용을 다 지운 메모는 삭제
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -160,7 +178,8 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
     save();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 입력칸 높이를 글 길이에 맞춤 (입력칸 안에 따로 스크롤이 생기지 않고 화면 전체가 스크롤됨)
+  // 입력칸 높이를 글 길이에 맞춤 (입력칸 안에 따로 스크롤이 생기지 않고 화면 전체가 스크롤됨).
+  // 입력칸은 계산한 높이보다 줄어들면 안 됨: 줄어들면 넘친 글이 잘려서 아래쪽으로 갈 방법이 없어짐
   useLayoutEffect(() => {
     const ta = contentRef.current;
     const box = scrollRef.current;
@@ -357,7 +376,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
               onKeyDown={e => { handleFormatShortcut(e); }}
               placeholder={'내용을 입력하세요\n\n# 제목   - 목록   - [ ] 체크리스트   **굵게**\n주소를 붙여 넣으면 링크가 돼요'}
               aria-label="메모 내용"
-              className="flex-1 w-full min-h-[50vh] bg-transparent text-15px leading-relaxed text-gray-800 dark:text-gray-100 placeholder-gray-300 dark:placeholder-gray-600 focus:outline-none resize-none overflow-hidden"
+              className="grow shrink-0 basis-auto w-full min-h-[50vh] bg-transparent text-15px leading-relaxed text-gray-800 dark:text-gray-100 placeholder-gray-300 dark:placeholder-gray-600 focus:outline-none resize-none overflow-hidden"
             />
           ) : (
             // 보기: 글을 누르면 그 자리에서 고치기 시작 (링크·체크박스는 그대로 동작)

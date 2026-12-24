@@ -11,6 +11,7 @@ import { readLastCategory, readLastSubcategory, writeLastCategory, writeLastSubc
 import { LIMITS } from '../../lib/limits';
 import { setPlanTarget } from '../../lib/planNav';
 import { isPushConfigured } from '../../lib/push';
+import { readQuickAddDraft, saveQuickAddDraft } from '../../lib/quickAddStore';
 import type { QuickAddKind, QuickAddRequest } from '../../lib/quickAddStore';
 import { REPEAT_FREQ_OPTIONS, buildRecurringDates } from '../../lib/recurrence';
 import type { RepeatRule } from '../../lib/recurrence';
@@ -39,7 +40,8 @@ export default function QuickAddSheet({ request, onClose }: { request: QuickAddR
 
   const [kind, setKind] = useState<QuickAddKind>(request.kind);
   const [panel, setPanel] = useState<Panel>('main');
-  const [title, setTitle] = useState('');
+  // 쓰다가 닫았던 글이 있으면 이어서 씀
+  const [title, setTitle] = useState(() => readQuickAddDraft()?.title ?? '');
   const [date, setDate] = useState<string | null>(request.date ?? today); // 할 일만 null(날짜 없이 = 저장소)일 수 있음
   const [endDate, setEndDate] = useState(''); // 여러 날 일정의 마지막 날
   const [multiDay, setMultiDay] = useState(false);
@@ -55,7 +57,7 @@ export default function QuickAddSheet({ request, onClose }: { request: QuickAddR
   const [endTime, setEndTime] = useState('');
   const [repeat, setRepeat] = useState<RepeatRule>(NO_REPEAT);
   const [remind, setRemind] = useState<number | null>(null);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(() => readQuickAddDraft()?.notes ?? '');
   const [ddayDate, setDdayDate] = useState(request.date ?? today);
   const [withPlan, setWithPlan] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -63,6 +65,11 @@ export default function QuickAddSheet({ request, onClose }: { request: QuickAddR
   const inputRef = useRef<HTMLInputElement>(null);
   const keyboard = useKeyboardInset();
   useEscapeKey(onClose);
+
+  // 닫힐 때 쓰던 글을 기억해 둠 (추가를 마친 뒤라면 빈 글이라 지워짐)
+  const draftRef = useRef({ title, notes });
+  draftRef.current = { title, notes };
+  useEffect(() => () => saveQuickAddDraft(draftRef.current), []);
 
   // 처음 열 때와 안쪽 화면에서 돌아올 때 이름 칸으로 (키보드가 바로 올라오게)
   useLayoutEffect(() => {

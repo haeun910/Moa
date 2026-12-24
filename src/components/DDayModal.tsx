@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Flag, Milestone, ChevronRight } from 'lucide-react';
+import { X, Flag, Milestone, ChevronRight, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { useApp } from '../context/AppContext';
 import type { DDay } from '../types';
@@ -10,11 +10,12 @@ import { setPlanTarget } from '../lib/planNav';
 
 export default function DDayModal({ dday, onClose, onCreated }: { dday?: DDay; onClose: () => void; onCreated?: (dday: DDay) => void }) {
   useEscapeKey(onClose);
-  const { addDDay, updateDDay, todos, currentScreen, setCurrentScreen } = useApp();
+  const { addDDay, updateDDay, deleteDDay, todos, currentScreen, setCurrentScreen } = useApp();
   const isEdit = !!dday;
   const [title, setTitle] = useState(dday?.title ?? '');
   const [targetDate, setTargetDate] = useState(dday?.targetDate ?? format(new Date(), 'yyyy-MM-dd'));
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const todayStr = format(new Date(), 'yyyy-MM-dd');
 
   // 준비 계획(프로젝트 로드맵) 바로가기: 직접 만든 D-Day만 (로드맵 화면 안에서 열었으면 숨김)
@@ -45,6 +46,13 @@ export default function DDayModal({ dday, onClose, onCreated }: { dday?: DDay; o
     if (t && targetDate && (t !== dday.title || targetDate !== dday.targetDate)) await updateDDay(dday.id, { title: t, targetDate });
     setPlanTarget(currentScreen, dday.id);
     setCurrentScreen('project');
+    onClose();
+  }
+
+  // 폰에는 요약 카드의 휴지통이 없어서 이 창에서 지울 수 있어야 함 (목표·일정 창과 같은 두 번 누르기)
+  function handleDelete() {
+    if (!dday) return;
+    void deleteDDay(dday.id);
     onClose();
   }
 
@@ -98,7 +106,24 @@ export default function DDayModal({ dday, onClose, onCreated }: { dday?: DDay; o
               <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />
             </button>
           )}
+          {confirmDelete && planned.length > 0 && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">준비 계획으로 나눈 할 일 {planned.length}개는 지워지지 않고 그대로 남아요.</p>
+          )}
           <div className="flex gap-2 pt-1">
+            {isEdit && !dday.fromTodoId && (
+              confirmDelete ? (
+                <button onClick={handleDelete}
+                  className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-red-500 text-white text-sm font-semibold">
+                  <Trash2 size={14} />
+                  정말 삭제
+                </button>
+              ) : (
+                <button onClick={() => setConfirmDelete(true)} aria-label="삭제"
+                  className="flex items-center justify-center w-11 py-2.5 rounded-lg text-red-500 border border-red-200 dark:border-red-900/40 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+                  <Trash2 size={15} />
+                </button>
+              )
+            )}
             <button onClick={onClose}
               className="flex-1 py-2.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-sm font-medium transition-colors">
               취소
