@@ -7,6 +7,7 @@ import { reportError } from '../lib/monitoring';
 import { setMonitoringUser } from '../lib/monitoring';
 import { clearOfflineData } from '../lib/offlineData';
 import { disablePush } from '../lib/push';
+import { WRONG_CURRENT_PASSWORD } from '../lib/authErrors';
 
 interface AuthContextType {
   user: User | null;
@@ -25,11 +26,15 @@ interface AuthContextType {
   googleLoginFromGuest: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ error: string | null }>;
-  updatePassword: (newPassword: string) => Promise<{ error: string | null }>;
+  updatePassword: (newPassword: string, currentPassword?: string) => Promise<{ error: string | null }>;
   // 비밀번호 재설정 메일의 링크로 들어온 상태 (새 비밀번호를 정하는 창을 띄워야 함)
   passwordRecovery: boolean;
   endPasswordRecovery: () => void;
 }
+
+// 체험 중 구글 로그인을 시작할 때 남겨 두는 체험 계정 정보 (로그인이 끝난 뒤 그 계정을 지우는 데 씀)
+const GUEST_LEFTOVER_KEY = 'moa-guest-leftover';
+interface GuestLeftover { guestId: string; accessToken: string; refreshToken: string }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -130,14 +135,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }
 
-  // 체험 중 → 구글 계정으로 로그인 (구글 화면으로 넘어가므로 넘어가기 전에 체험 계정을 지움)
+  // 체험 중 → 구글 계정으로 로그인. 구글 화면에서 취소하고 돌아와도 체험 내용이 남아 있도록
+  // 체험 계정은 미리 지우지 않고, 구글 로그인이 끝난 뒤에 지움 (cleanUpLeftoverGuest)
   function googleLoginFromGuest() {
     return switchFromGuest(async guestId => {
-      await dropGuest(guestId);
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      const { data } = await supabase.auth.getSession();
+      if (data.session) {
+        const leftover: GuestLeftover = { guestId, accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
+        try { localStorage.setItem(GUEST_LEFTOVER_KEY, JSON.stringify(leftover)); } catch { /* 못 적으면 체험 계정은 30일 뒤 자동 정리에 맡김 */ }
+      }
       return signInWithGoogle();
     });
   }
+
+  // 구글 로그인으로 회원 계정이 된 뒤: 남겨 둔 체험 계정을 지움. 취소하고 체험으로 돌아왔으면 그대로 이어 씀
+  useEffect(() => {
+    if (!user) return;
+    let leftover: GuestLeftover | null = null;
+    try { leftover = JSON.parse(localStorage.getItem(GUEST_LEFTOVER_KEY) ?? 'null') as GuestLeftover | null; } catch { leftover = null; }
+    if (!leftover) return;
+    try { localStorage.removeItem(GUEST_LEFTOVER_KEY); } catch { /* 다음에 다시 시도될 뿐 */ }
+    if (user.is_anonymous || user.id === leftover.guestId || !leftover.guestId || !leftover.refreshToken) return;
+    const { guestId, accessToken, refreshToken } = leftover;
+    void (async () => {
+      try {
+        // 지금 로그인(회원 계정)은 건드리지 않도록 따로 만든 임시 연결로 체험 계정에 들어가 그 계정만 지움
+        const probe = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'moa-guest-cleanup-probe' } });
+        const { error } = await probe.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+        if (error) return;
+        await probe.rpc('delete_guest_account', { p_guest_id: guestId });
+        await probe.auth.signOut({ scope: 'local' }).catch(() => {});
+      } catch (e) {
+        reportError(e, 'delete guest after google login');
+      } finally {
+        await clearOfflineData(guestId);
+      }
+    })();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function signOut() {
     const userId = user?.id;
@@ -167,7 +201,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error: error?.message ?? null };
   }
 
-  async function updatePassword(newPassword: string) {
+  // 비밀번호 변경. 설정 화면에서 바꿀 때는 현재 비밀번호를 먼저 확인함
+  // (잠깐 자리를 비운 사이 열려 있는 화면에서 남이 비밀번호를 바꿔 계정을 가져가는 일을 막음).
+  // 재설정 메일 링크로 들어온 경우에는 현재 비밀번호를 모르므로 확인 없이 바꿈
+  async function updatePassword(newPassword: string, currentPassword?: string) {
+    if (currentPassword !== undefined) {
+      const email = user?.email;
+      if (!email) return { error: WRONG_CURRENT_PASSWORD };
+      // 지금 로그인은 건드리지 않도록 따로 만든 임시 연결로 확인하고, 확인용 로그인은 바로 끝냄
+      const probe = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'moa-password-check-probe' } });
+      const { data, error: checkError } = await probe.auth.signInWithPassword({ email, password: currentPassword });
+      if (checkError || !data.session) {
+        return { error: checkError && !/invalid|credentials/i.test(checkError.message) ? checkError.message : WRONG_CURRENT_PASSWORD };
+      }
+      await probe.auth.signOut({ scope: 'local' }).catch(() => {});
+    }
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     return { error: error?.message ?? null };
   }

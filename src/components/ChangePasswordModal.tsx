@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { X, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { authErrorMessage } from '../lib/authErrors';
 
 // recovery: 비밀번호 재설정 메일 링크로 들어온 경우 (새 비밀번호를 정해야 함)
 export default function ChangePasswordModal({ onClose, recovery = false }: { onClose: () => void; recovery?: boolean }) {
   const { updatePassword } = useAuth();
+  const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
@@ -16,13 +18,14 @@ export default function ChangePasswordModal({ onClose, recovery = false }: { onC
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    if (!recovery && !current) { setError('현재 비밀번호를 입력해 주세요.'); return; }
     if (password.length < 8) { setError('비밀번호는 8자 이상이어야 합니다.'); return; }
     if (password !== confirm) { setError('비밀번호가 서로 일치하지 않습니다.'); return; }
 
     setLoading(true);
     try {
-      const { error } = await updatePassword(password);
-      if (error) setError(error);
+      const { error } = await updatePassword(password, recovery ? undefined : current);
+      if (error) setError(authErrorMessage(error, 'password'));
       else setDone(true);
     } finally {
       setLoading(false);
@@ -64,13 +67,29 @@ export default function ChangePasswordModal({ onClose, recovery = false }: { onC
                   비밀번호 재설정 링크로 들어오셨어요. 앞으로 로그인할 때 쓸 새 비밀번호를 정해주세요.
                 </p>
               )}
+              {!recovery && (
+              <div>
+                  <label className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">현재 비밀번호</label>
+                  <div className="relative">
+                    <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="password"
+                      autoFocus
+                      value={current}
+                      onChange={e => setCurrent(e.target.value)}
+                      placeholder="지금 쓰는 비밀번호"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 text-sm transition-all"
+                    />
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">새 비밀번호</label>
                 <div className="relative">
                   <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="password"
-                    autoFocus
+                    autoFocus={recovery}
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="8자 이상"

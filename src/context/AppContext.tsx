@@ -12,6 +12,7 @@ import { offlineStore } from '../lib/offlineStore';
 import { snapshotKey } from '../lib/offlineData';
 import { reportError } from '../lib/monitoring';
 import { createSerialWriter } from '../lib/serialWrites';
+import { pushBackLayer } from '../lib/backStack';
 import { restoreLeftoverDelete, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
 import { timeRangeEnd } from '../lib/timeRange';
 import { DAY_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanToRange } from '../lib/timebox';
@@ -81,6 +82,8 @@ function toTimeBlock(b: DbTimeBlock): TimeBlock {
 
 // 저장소로 보낸 할 일을 이 시간 안에 원래 날짜로 되돌리면 지웠던 타임박스도 되살림 (되돌리기 알림은 5초 동안 보임)
 const RESTORE_BLOCKS_WITHIN_MS = 30_000;
+
+const MAX_SCREEN_TRAIL = 12;
 
 function sortTimeBlocks(list: TimeBlock[]): TimeBlock[] {
   return [...list].sort((a, b) => a.startAt.localeCompare(b.startAt));
@@ -280,11 +283,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const timeblocksFromRef = useRef<Date>(startOfWeek(subWeeks(new Date(), 2)));
   const [notices, setNotices] = useState<Notice[]>([]);
   const isAdmin = user?.id === ADMIN_USER_ID;
-  const [currentScreen, setCurrentScreen] = useState<Screen>('today');
+  const [currentScreen, setScreenState] = useState<Screen>('today');
+  const currentScreenRef = useRef(currentScreen);
+  currentScreenRef.current = currentScreen;
+  // 화면 이동 기록: 뒤로 가기(폰의 뒤로 버튼·가장자리 밀기·브라우저 뒤로)를 누르면 앱 밖으로 나가지 않고
+  // 바로 전 화면으로 돌아감. 지나온 화면만 차례로 담고, 이미 지나온 화면으로 다시 가면 그 뒤 기록은 지움
+  // (홈 → 달력 → 메모에서 뒤로: 달력 → 홈 → 그다음에야 앱 밖). 팝업과 같은 뒤로 가기 장치(backStack)를 씀
+  const screenTrailRef = useRef<{ screen: Screen; release: () => void }[]>([]);
+  const setCurrentScreen = useCallback((next: Screen) => {
+    const from = currentScreenRef.current;
+    if (next === from) return;
+    const trail = screenTrailRef.current;
+    const visited = trail.findIndex(e => e.screen === next);
+    if (visited >= 0) {
+      for (const e of trail.splice(visited)) e.release();
+    } else {
+      const entry = { screen: from, release: () => {} };
+      entry.release = pushBackLayer(() => {
+        const i = trail.indexOf(entry);
+        if (i >= 0) trail.splice(i, 1);
+        currentScreenRef.current = entry.screen;
+        setScreenState(entry.screen);
+      });
+      trail.push(entry);
+      // 너무 길어지면 가장 오래된 기록부터 버림
+      if (trail.length > MAX_SCREEN_TRAIL) trail.shift()?.release();
+    }
+    currentScreenRef.current = next;
+    setScreenState(next);
+  }, []);
+  useEffect(() => () => { for (const e of screenTrailRef.current.splice(0)) e.release(); }, []);
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   // 설정에서 끈 기능 화면에 있으면(시작 화면·알림으로 들어온 경우 포함) 홈으로
   useEffect(() => {
-    if ((settings.hiddenFeatures as Screen[]).includes(currentScreen)) setCurrentScreen('today');
+    if ((settings.hiddenFeatures as Screen[]).includes(currentScreen)) setScreenState('today');
   }, [settings.hiddenFeatures, currentScreen]);
   const [dataLoading, setDataLoading] = useState(true);
   // 처음 불러오기가 실패하면(네트워크 등) 빈 화면 대신 "다시 시도" 화면을 보여주기 위함
@@ -392,11 +424,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const urlScreen = screenFromUrl();
       if (urlScreen) {
         window.history.replaceState(null, '', window.location.pathname);
-        setCurrentScreen(urlScreen);
+        setScreenState(urlScreen);
         didSetInitialScreenRef.current = true;
       }
       if (s && !didSetInitialScreenRef.current) {
-        setCurrentScreen(s.defaultScreen as Screen);
+        setScreenState(s.defaultScreen as Screen);
         didSetInitialScreenRef.current = true;
       }
     }
@@ -512,14 +544,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id, todos, categories, subcategories, notes, noteFolders, settings, monthlyGoals, ddays, schedules, timeblocks, notices]);
 
   // ── 테마 적용 ───────────────────────────────────────────
+  // '시스템'은 기기 설정을 따라가고, 앱을 켜 둔 채 기기가 밝게/어둡게 바뀌어도 바로 따라감
   useEffect(() => {
     const root = document.documentElement;
-    if (settings.theme === 'dark') root.classList.add('dark');
-    else if (settings.theme === 'light') root.classList.remove('dark');
-    else {
-      if (window.matchMedia('(prefers-color-scheme: dark)').matches) root.classList.add('dark');
-      else root.classList.remove('dark');
+    if (settings.theme !== 'system') {
+      root.classList.toggle('dark', settings.theme === 'dark');
+      return;
     }
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => root.classList.toggle('dark', mql.matches);
+    apply();
+    mql.addEventListener('change', apply);
+    return () => mql.removeEventListener('change', apply);
   }, [settings.theme]);
 
   // ── 글자 크기 적용 (앱 전체) ───────────────────────────────

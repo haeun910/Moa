@@ -6,14 +6,30 @@ import { useSyncExternalStore } from 'react';
 // 그때 보낸 삭제 요청은 창이 닫히며 끊길 수 있어서, 종류(kind)를 알려 준 삭제는 이 기기에 적어 두었다가
 // 끝난 것이 확인되면 지움. 확인되지 못하고 남은 것은 다음에 앱을 열 때 마저 지움 (takeLeftoverDeletes)
 export type PendingKind = 'todo' | 'schedule' | 'dday' | 'goal';
-export interface LeftoverDelete { kind: PendingKind; id: string; at: number }
+export interface LeftoverDelete { kind: PendingKind; id: string; at: number; tab?: string }
 
 interface Entry { timer: ReturnType<typeof setTimeout>; run: () => void | Promise<unknown>; kind?: PendingKind }
 
 const STORE_KEY = 'moa-pending-deletes';
 const KINDS: readonly PendingKind[] = ['todo', 'schedule', 'dday', 'goal'];
-// 다른 창이 아직 "되돌리기"를 기다리는 중일 수 있는 항목은 건드리지 않음
+// 다른 창이 아직 "되돌리기"를 기다리는 중일 수 있는 항목은 건드리지 않음.
+// 같은 창에서 적은 것(새로고침한 경우)은 기다리지 않고 바로 마저 지움
 const LEFTOVER_MIN_AGE_MS = 15_000;
+const TAB_KEY = 'moa-tab-id';
+
+// 이 창(탭)을 가리키는 표시. 새로고침해도 같고, 다른 창과는 다름
+function tabId(): string {
+  try {
+    let id = sessionStorage.getItem(TAB_KEY);
+    if (!id) {
+      id = Math.random().toString(36).slice(2);
+      sessionStorage.setItem(TAB_KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
 
 const pending = new Map<string, Entry>();
 const listeners = new Set<() => void>();
@@ -49,7 +65,7 @@ function writeStore(list: LeftoverDelete[]) {
 }
 
 function remember(kind: PendingKind, id: string) {
-  writeStore([...readStore().filter(e => e.id !== id), { kind, id, at: Date.now() }]);
+  writeStore([...readStore().filter(e => e.id !== id), { kind, id, at: Date.now(), tab: tabId() }]);
 }
 
 function forget(id: string) {
@@ -105,7 +121,8 @@ export function cancelDelete(id: string): boolean {
 // 지난번에 끝내지 못한 삭제 목록을 꺼냄 (꺼낸 것은 적어 둔 곳에서 지움). 앱을 열 때 한 번 부름
 export function takeLeftoverDeletes(now = Date.now()): LeftoverDelete[] {
   const list = readStore();
-  const due = list.filter(e => !pending.has(e.id) && now - e.at >= LEFTOVER_MIN_AGE_MS);
+  const mine = tabId();
+  const due = list.filter(e => !pending.has(e.id) && ((mine !== '' && e.tab === mine) || now - e.at >= LEFTOVER_MIN_AGE_MS));
   if (due.length > 0) writeStore(list.filter(e => !due.includes(e)));
   return due;
 }

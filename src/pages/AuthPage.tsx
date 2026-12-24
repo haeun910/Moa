@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Eye, EyeOff, Mail, Lock, User, ArrowLeft, Check } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, addDays } from 'date-fns';
 import { ko } from 'date-fns/locale';
+import { authErrorMessage } from '../lib/authErrors';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 import { readOAuthError } from '../lib/oauthError';
@@ -53,7 +54,7 @@ export default function AuthPage({ onBackToLanding }: { onBackToLanding?: () => 
     try {
       if (mode === 'forgot') {
         const { error } = await resetPassword(email);
-        if (error) setError(error);
+        if (error) setError(authErrorMessage(error, 'reset'));
         else setInfo('비밀번호 재설정 이메일을 보냈습니다.');
         return;
       }
@@ -61,7 +62,7 @@ export default function AuthPage({ onBackToLanding }: { onBackToLanding?: () => 
       if (mode === 'signup') {
         if (password.length < 8) { setError('비밀번호는 8자 이상이어야 합니다.'); return; }
         const { error } = await signUp(email, password, displayName);
-        if (error) setError(error);
+        if (error) setError(authErrorMessage(error, 'signup'));
         else setInfo('가입 확인 이메일을 보냈습니다. 메일함을 확인해 주세요.');
         return;
       }
