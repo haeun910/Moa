@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { dropNoteDraft, keepNoteDraft } from '../lib/noteDraft';
+import { dropNoteDraftFor, keepNoteDraft } from '../lib/noteDraft';
 import type { Note } from '../types';
 import { LIMITS } from '../lib/limits';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -132,7 +132,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
           const created = await addNote(t, c, f);
           if (created) {
             idRef.current = created.id;
-            if (p) await updateNote(created.id, { pinned: true });
+            if (p) await updateNote(created.id, { pinned: true }).catch(() => { /* 실패 알림은 공통 처리에서 띄움 */ });
             onCreated(created);
           }
         })();
@@ -141,8 +141,9 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       } else {
         await updateNote(idRef.current, { title: t, content: c });
       }
-      // 서버에 닿았으니 떠날 때 적어 둔 것은 필요 없음 (그사이 더 썼으면 그대로 둠)
-      if (!dirtyRef.current) dropNoteDraft();
+      // 서버에 닿았으니 떠날 때 적어 둔 것은 필요 없음.
+      // 이 메모가 방금 저장한 내용과 같은 것만 지움 (그사이 더 쓴 글이나, 다른 메모가 적어 둔 것은 그대로 둠)
+      if (!dirtyRef.current) dropNoteDraftFor(idRef.current, t, c);
       setStatus('saved');
     } catch {
       // 실패 알림은 공통 처리(AppContext)에서 띄움. 다음 입력 때 다시 저장 시도
@@ -285,13 +286,13 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
 
   function changeFolder(next: string | null) {
     setFolderId(next);
-    if (idRef.current) updateNote(idRef.current, { folderId: next });
+    if (idRef.current) void updateNote(idRef.current, { folderId: next }).catch(() => { /* 실패 알림은 공통 처리에서 띄움 */ });
   }
 
   function togglePin() {
     const next = !pinned;
     setPinned(next);
-    if (idRef.current) updateNote(idRef.current, { pinned: next });
+    if (idRef.current) void updateNote(idRef.current, { pinned: next }).catch(() => { /* 실패 알림은 공통 처리에서 띄움 */ });
   }
 
   function handleDelete() {
