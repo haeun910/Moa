@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dropNoteDraft, keepNoteDraft, noteDraftAction, readNoteDraft } from './noteDraft';
+import { dropNoteDraft, dropNoteDraftFor, keepNoteDraft, noteDraftAction, readNoteDraft } from './noteDraft';
 import type { NoteDraft } from './noteDraft';
 
 const AT = Date.parse('2026-12-24T05:00:00Z');
@@ -29,6 +29,12 @@ describe('noteDraftAction', () => {
   it('새 메모가 앞부분만 서버에 만들어져 있으면 또 만들지 않고 그 메모를 고침', () => {
     expect(noteDraftAction(draft({ id: null }), [note({ id: 'n9', createdAt: iso(AT - 2_000) })])).toEqual({ kind: 'update', id: 'n9' });
   });
+  it('새 메모가 그 무렵 같은 내용으로 이미 만들어져 있으면 또 만들지 않음', () => {
+    expect(noteDraftAction(draft({ id: null }), [note({ id: 'n9', content: '안건 1\n안건 2', createdAt: iso(AT - 2_000) })])).toEqual({ kind: 'none' });
+  });
+  it('예전부터 있던 메모와 제목·내용이 우연히 같아도 새 메모는 만듦', () => {
+    expect(noteDraftAction(draft({ id: null }), [note({ id: 'old', content: '안건 1\n안건 2' })])).toEqual({ kind: 'create' });
+  });
   it('빈 새 메모는 만들지 않음', () => {
     expect(noteDraftAction(draft({ id: null, title: ' ', content: '' }), [])).toEqual({ kind: 'none' });
   });
@@ -48,6 +54,20 @@ describe('적어 두기', () => {
     expect(readNoteDraft('u1')?.content).toBe('안건 1\n안건 2');
     expect(readNoteDraft('u2')).toBeNull();
     dropNoteDraft();
+    expect(readNoteDraft('u1')).toBeNull();
+  });
+  it('저장이 끝난 메모와 같은 것만 지움 (다른 메모가 적어 둔 것, 그사이 더 쓴 것은 남김)', () => {
+    keepNoteDraft(draft({ id: 'n2', title: '둘째', content: '쓰는 중' }));
+    dropNoteDraftFor('n1', '회의', '안건 1'); // 앞서 열었던 메모의 저장이 늦게 끝남
+    expect(readNoteDraft('u1')?.id).toBe('n2');
+    dropNoteDraftFor('n2', '둘째', '쓰는'); // 저장된 것보다 더 쓴 글이 적혀 있음
+    expect(readNoteDraft('u1')?.content).toBe('쓰는 중');
+    dropNoteDraftFor('n2', '둘째', '쓰는 중');
+    expect(readNoteDraft('u1')).toBeNull();
+  });
+  it('만드는 중에 적어 둔 새 메모는 만들어진 뒤 내용이 같으면 지움', () => {
+    keepNoteDraft(draft({ id: null }));
+    dropNoteDraftFor('n-new', '회의', '안건 1\n안건 2');
     expect(readNoteDraft('u1')).toBeNull();
   });
 });

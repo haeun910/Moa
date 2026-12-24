@@ -199,7 +199,7 @@ function PushRows({ onEnabledChange }: { onEnabledChange: (on: boolean) => void 
 
 export default function SettingsPage() {
   const { settings, updateSettings, categories, isAdmin, setCurrentScreen, notices } = useApp();
-  const { user, signOut, isGuest } = useAuth();
+  const { user, signOut, isGuest, needsPassword } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -382,7 +382,9 @@ export default function SettingsPage() {
     </>
   ) : (
     <>
-      {hasEmailPassword && <Row Icon={KeyRound} label="비밀번호 변경" onClick={() => setShowPasswordModal(true)} />}
+      {hasEmailPassword && <Row Icon={KeyRound} label={needsPassword ? '비밀번호 정하기' : '비밀번호 변경'}
+        desc={needsPassword ? '아직 비밀번호가 없어요. 다른 기기에서 로그인하려면 정해 주세요' : undefined}
+        onClick={() => setShowPasswordModal(true)} />}
       <Row Icon={FileDown} label="데이터 내보내기" desc={exporting ? '서버에서 전체 데이터를 받는 중...' : '할 일 · 메모 등을 JSON 파일로 백업'} onClick={handleExport} chevron={false} />
       <Row Icon={FileUp} label="데이터 가져오기" desc="내보낸 백업 파일에서 없는 항목만 추가" onClick={() => setShowImportModal(true)} />
       <Row Icon={LogOut} label={signingOut ? '로그아웃 중...' : confirmSignOut ? '그래도 로그아웃' : '로그아웃'}

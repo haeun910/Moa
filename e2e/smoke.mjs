@@ -15,6 +15,7 @@
 // 13) PC 미니 창: 사이드바 "미니 창"으로 오늘 할 일 창이 뜨고, 거기서 체크·추가하면 본 창과 저장에 같이 반영되는지, 눌러서 미니 창 안에서 편집되는지
 // 14) 달력 할 일 배치: 저장소 할 일을 날짜 칸으로 끌어다 놓기·눌러서 놓기·되돌리기가 저장되는지, 반복은 빠지는지, 좁은 화면에서는 숨는지
 // 16) 미니 창: '안 하기'로 정리한 할 일의 체크 칸을 누르면 완료가 아니라 다시 할 일로 돌아오는지
+// 22) 비밀번호: 이메일로 전환해 비밀번호가 없는 계정은 현재 비밀번호 없이 처음 정하고, 보통 계정은 재설정 메일을 받을 수 있는지. 빠른 추가는 닫았다 열어도 고르던 종류가 남는지
 // 19) 폰: 뒤로 가기가 전 화면으로 가는지, 긴 메모가 쓰는 중에 스크롤되고 쓰자마자 새로 고쳐도 저장되는지
 // 20) 설정 > 데이터 가져오기: 백업 파일에서 지금 계정에 없는 항목만 미리 보여주고 넣는지, 두 번째에는 넣을 것이 없는지
 // 21) 타임박스: 자정을 넘는 블록(23:00 ~ 다음 날 00:30)을 만들 수 있고, 어제 시작한 블록이 오늘 칸에도 이어서 보이는지
@@ -986,6 +987,92 @@ try {
     }
     if (errors.length) fail(`미니 창(안 하기)에서 오류: ${errors.join(' / ')}`);
     await context.close();
+  }
+
+  // 22) 비밀번호 처음 정하기 / 재설정 메일, 빠른 추가를 닫았다 열어도 고르던 종류가 남음
+  {
+    // (가) 체험에서 이메일로 전환해 아직 비밀번호가 없는 계정
+    const first = await loggedInContext();
+    await first.context.addInitScript(() => {
+      const session = JSON.parse(localStorage.getItem('sb-127-auth-token'));
+      session.user.user_metadata = { needs_password: true };
+      localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
+    });
+    const userPuts = [];
+    await first.page.route(`${SUPABASE}/auth/v1/user**`, route => {
+      const req = route.request();
+      if (req.method() !== 'PUT') return route.fallback();
+      const body = JSON.parse(req.postData() ?? '{}');
+      userPuts.push(body);
+      return route.fulfill({ json: { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'e2e@test.local', app_metadata: { providers: ['email'] }, user_metadata: {} } });
+    });
+    await first.page.goto(BASE);
+    try {
+      const page = first.page;
+      await page.getByRole('button', { name: '설정', exact: true }).first().click({ timeout: 15000 });
+      await page.getByRole('button', { name: '계정 · 데이터' }).first().click();
+      await page.getByRole('button', { name: /비밀번호 정하기/ }).first().click();
+      const dialog = page.getByRole('dialog', { name: '비밀번호 정하기' });
+      await dialog.getByLabel('새 비밀번호', { exact: true }).waitFor({ timeout: 5000 });
+      if (await dialog.getByLabel('현재 비밀번호').count()) throw new Error('비밀번호가 없는 계정인데 현재 비밀번호를 물음');
+      await dialog.getByLabel('새 비밀번호', { exact: true }).fill('new-password-1');
+      await dialog.getByLabel('새 비밀번호 확인').fill('new-password-1');
+      await dialog.getByRole('button', { name: '비밀번호 정하기' }).click();
+      await dialog.getByText('비밀번호를 정했어요').waitFor({ timeout: 5000 });
+      const put = userPuts.find(b => b.password);
+      if (!put || put.password !== 'new-password-1' || put.data?.needs_password !== null) throw new Error(`보낸 내용: ${JSON.stringify(userPuts)}`);
+    } catch (e) {
+      fail(`비밀번호 처음 정하기 (${e.message})`);
+    }
+    if (first.errors.length) fail(`비밀번호 처음 정하기에서 오류: ${first.errors.join(' / ')}`);
+    await first.context.close();
+
+    // (나) 보통 계정: 현재 비밀번호를 묻고, 없거나 잊었으면 재설정 메일을 받을 수 있음
+    const normal = await loggedInContext();
+    const recovers = [];
+    await normal.page.route(`${SUPABASE}/auth/v1/recover**`, route => {
+      recovers.push(JSON.parse(route.request().postData() ?? '{}'));
+      return route.fulfill({ json: {} });
+    });
+    await normal.page.goto(BASE);
+    try {
+      const page = normal.page;
+      await page.getByRole('button', { name: '설정', exact: true }).first().click({ timeout: 15000 });
+      await page.getByRole('button', { name: '계정 · 데이터' }).first().click();
+      await page.getByRole('button', { name: /비밀번호 변경/ }).first().click();
+      const dialog = page.getByRole('dialog', { name: '비밀번호 변경' });
+      await dialog.getByLabel('현재 비밀번호').waitFor({ timeout: 5000 });
+      await dialog.getByRole('button', { name: /재설정 메일 받기/ }).click();
+      await dialog.getByText('재설정 메일을 보냈어요').waitFor({ timeout: 5000 });
+      if (recovers.length !== 1 || recovers[0].email !== 'e2e@test.local') throw new Error(`재설정 요청: ${JSON.stringify(recovers)}`);
+    } catch (e) {
+      fail(`비밀번호 재설정 메일 (${e.message})`);
+    }
+    if (normal.errors.length) fail(`비밀번호 변경에서 오류: ${normal.errors.join(' / ')}`);
+    await normal.context.close();
+
+    // (다) 폰 빠른 추가: D-Day 로 바꾸고 쓰다가 닫아도, + 로 다시 열면 종류와 글이 그대로
+    const phone = await loggedInContext({ viewport: { width: 390, height: 844 } });
+    await phone.page.goto(BASE);
+    try {
+      const page = phone.page;
+      const fab = page.getByRole('button', { name: '추가', exact: true }).first();
+      await fab.click({ timeout: 15000 });
+      await page.getByRole('tab', { name: 'D-Day' }).click();
+      await page.getByPlaceholder('어떤 날인가요?').fill('자격증 시험');
+      await page.keyboard.press('Escape');
+      await page.getByPlaceholder('어떤 날인가요?').waitFor({ state: 'detached', timeout: 3000 });
+      await fab.click();
+      const input = page.getByPlaceholder('어떤 날인가요?');
+      await input.waitFor({ timeout: 3000 });
+      if (await input.inputValue() !== '자격증 시험') throw new Error(`다시 열었을 때 글: ${await input.inputValue()}`);
+      if (await page.getByRole('tab', { name: 'D-Day' }).getAttribute('aria-selected') !== 'true') throw new Error('다시 열었을 때 종류가 D-Day 가 아님');
+      console.log('✅ 비밀번호가 없는 계정은 현재 비밀번호 없이 처음 정하고, 보통 계정은 재설정 메일을 받을 수 있음. 빠른 추가는 닫았다 열어도 고르던 종류와 글이 남음');
+    } catch (e) {
+      fail(`빠른 추가 이어 쓰기 (${e.message})`);
+    }
+    if (phone.errors.length) fail(`빠른 추가 이어 쓰기에서 오류: ${phone.errors.join(' / ')}`);
+    await phone.context.close();
   }
 
   // 19) 폰: 화면을 옮겨 다닌 뒤 뒤로 가기는 전 화면으로, 긴 메모는 쓰는 중에도 스크롤되고, 쓰자마자 새로 고쳐도 남음

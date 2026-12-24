@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelDelete, flushPendingDeletes, restoreLeftoverDelete, scheduleDelete, takeLeftoverDeletes } from './pendingDelete';
+import { cancelDelete, flushPendingDeletes, leftoverDeleteWait, restoreLeftoverDelete, scheduleDelete, setPendingDeleteOwner, takeLeftoverDeletes } from './pendingDelete';
 
 describe('pendingDelete (되돌릴 수 있는 삭제)', () => {
   beforeEach(() => { vi.useFakeTimers(); });
@@ -98,6 +98,46 @@ describe('pendingDelete (되돌릴 수 있는 삭제)', () => {
       ]));
       expect(takeLeftoverDeletes(now).map(e => e.id)).toEqual(['old']);
       expect(JSON.parse(localStorage.getItem('moa-pending-deletes') ?? '[]').map((e: { id: string }) => e.id)).toEqual(['fresh']);
+    });
+
+    it('다른 창이 방금 적은 것은 꺼낼 수 있게 될 때까지 남은 시간을 알려 줌 (그 뒤에는 꺼내짐)', () => {
+      const now = Date.now();
+      localStorage.setItem('moa-pending-deletes', JSON.stringify([{ kind: 'todo', id: 'fresh', at: now - 4000, tab: 'other' }]));
+      expect(takeLeftoverDeletes(now)).toEqual([]);
+      expect(leftoverDeleteWait(now)).toBe(11_000);
+      expect(leftoverDeleteWait(now + 11_000)).toBeNull();
+      expect(takeLeftoverDeletes(now + 11_000).map(e => e.id)).toEqual(['fresh']);
+      expect(leftoverDeleteWait(now + 11_000)).toBeNull();
+    });
+
+    it('적어 둔 삭제는 그것을 적은 계정으로 들어와 있을 때만 꺼냄', () => {
+      setPendingDeleteOwner('user-a');
+      scheduleDelete('mine', () => new Promise(() => {}), 5000, 'dday');
+      flushPendingDeletes();
+      expect(JSON.parse(localStorage.getItem('moa-pending-deletes') ?? '[]')[0].user).toBe('user-a');
+
+      // 같은 창에서 다른 계정으로 들어옴: 꺼내지 않고 그대로 둠 (남은 시간도 없음)
+      setPendingDeleteOwner('user-b');
+      expect(takeLeftoverDeletes()).toEqual([]);
+      expect(leftoverDeleteWait()).toBeNull();
+      expect(JSON.parse(localStorage.getItem('moa-pending-deletes') ?? '[]')).toHaveLength(1);
+
+      // 원래 계정이 돌아오면 마저 지움
+      setPendingDeleteOwner('user-a');
+      expect(takeLeftoverDeletes().map(e => e.id)).toEqual(['mine']);
+      setPendingDeleteOwner(null);
+    });
+
+    it('한 달이 넘은 다른 계정의 기록은 치움', () => {
+      const now = Date.now();
+      localStorage.setItem('moa-pending-deletes', JSON.stringify([
+        { kind: 'todo', id: 'ancient', at: now - 31 * 24 * 60 * 60_000, tab: 'other', user: 'someone-else' },
+        { kind: 'todo', id: 'recent', at: now - 60_000, tab: 'other', user: 'someone-else' },
+      ]));
+      setPendingDeleteOwner('me');
+      expect(takeLeftoverDeletes(now)).toEqual([]);
+      expect(JSON.parse(localStorage.getItem('moa-pending-deletes') ?? '[]').map((e: { id: string }) => e.id)).toEqual(['recent']);
+      setPendingDeleteOwner(null);
     });
   });
 });

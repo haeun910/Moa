@@ -14,7 +14,8 @@ import { reportError } from '../lib/monitoring';
 import { createSerialWriter } from '../lib/serialWrites';
 import { pushBackLayer } from '../lib/backStack';
 import { dropNoteDraft, noteDraftAction, readNoteDraft } from '../lib/noteDraft';
-import { restoreLeftoverDelete, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
+import { leftoverDeleteWait, restoreLeftoverDelete, setPendingDeleteOwner, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
+import type { PendingKind } from '../lib/pendingDelete';
 import { timeRangeEnd } from '../lib/timeRange';
 import { consumeEcho, onOwnDelete } from '../lib/writeTracker';
 import { forgetRows, isKnownRow, rememberRows } from '../lib/rowSignature';
@@ -435,6 +436,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSettings(DEFAULT_SETTINGS); setMonthlyGoals([]); setDDays([]); setSchedules([]); setTimeblocks([]); setNotices([]);
       setDataLoading(false);
       didSetInitialScreenRef.current = false;
+      setPendingDeleteOwner(null);
       return;
     }
 
@@ -444,6 +446,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     const userId = user.id;
     setOutboxUser(userId);
+    setPendingDeleteOwner(userId);
+    let leftoverTimer: ReturnType<typeof setTimeout> | undefined;
 
     function applyScreenAfterLoad(s: Settings | null) {
       const urlScreen = screenFromUrl();
@@ -462,8 +466,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async function loadSnapshot(): Promise<boolean> {
       const snap = await offlineStore.get<Snapshot>('kv', snapshotKey(userId));
       if (!snap || cancelled) return false;
+      // 메모를 쓰다 창이 닫혀 서버에도 보관함에도 닿지 못한 마지막 글이 있으면 여기서도 살림
+      // (오프라인이면 보관해 두었다가 연결되면 보냄. 안 그러면 예전 내용으로 열려서 그 위에 다시 쓰다 마지막 글을 잃음)
+      const snapNotes = await finishNoteDraft(userId, snap.notes);
+      if (cancelled) return false;
       setTodos(snap.todos); setCategories(snap.categories); setSubcategories(snap.subcategories);
-      setNotes(snap.notes); setNoteFolders(snap.noteFolders); setMonthlyGoals(snap.monthlyGoals);
+      setNotes(snapNotes); setNoteFolders(snap.noteFolders); setMonthlyGoals(snap.monthlyGoals);
       setDDays(snap.ddays); setSchedules(snap.schedules); setNotices(snap.notices ?? []);
       setTimeblocks(snap.timeblocks); setSettings(snap.settings);
       applyScreenAfterLoad(snap.settings);
@@ -477,6 +485,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await loadOutbox();
       // 지우자마자 앱을 닫아 끝내지 못한 삭제도 마저 지움 (안 그러면 지운 항목이 다시 나타남)
       await finishLeftoverDeletes();
+      // 다른 창이 방금 지우다 닫힌 것은 아직 손대지 않았으므로(되돌리기를 기다리는 중일 수 있음), 때가 되면 한 번 더 확인
+      const wait = leftoverDeleteWait();
+      if (wait !== null && !cancelled) {
+        leftoverTimer = setTimeout(() => {
+          void finishLeftoverDeletes().then(kinds => { if (!cancelled) for (const kind of kinds) for (const res of LEFTOVER_RESYNC[kind]) resync(res, 0); });
+        }, wait + 500);
+      }
       if (pendingFor(userId) > 0) await drainOutbox();
       if (cancelled) return;
       if (pendingFor(userId) > 0 && await loadSnapshot()) return;
@@ -525,7 +540,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLoadError(true);
       }
     })().finally(() => { if (!cancelled) setDataLoading(false); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(leftoverTimer); };
     // user.id만 의존성으로 둬서, 토큰 자동 갱신처럼 user "객체"만 새로 생성되고
     // 실제 로그인 계정은 그대로인 경우에는 이 무거운 재조회 + 화면 이동이 일어나지 않게 함
     // (reloadKey는 "다시 시도" 버튼용)
@@ -1408,7 +1423,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteSubcategory: guard(deleteSubcategory, ['subcategories', 'todos']),
       reorderSubcategories: guard(reorderSubcategories, ['subcategories']),
       addNote: guard(addNote, ['notes'], true),
-      updateNote: guard(updateNote, ['notes']),
+      // 메모 수정 실패는 편집기가 알아야 함: 저장된 줄 알고 이 기기에 적어 둔 마지막 글을 지우면 안 됨
+      updateNote: guard(updateNote, ['notes'], true),
       deleteNote: guard(deleteNote, ['notes']),
       addNoteFolder: guard(addNoteFolder, ['noteFolders'], true),
       renameNoteFolder: guard(renameNoteFolder, ['noteFolders']),
@@ -1470,8 +1486,11 @@ async function finishNoteDraft(userId: string, notes: Note[]): Promise<Note[]> {
 }
 
 // 지난번에 "되돌리기"를 기다리다 앱이 닫혀 끝내지 못한 삭제를 마저 함.
-// 이미 지워진 항목을 또 지워도 아무 일이 없고, 다른 계정의 항목은 접근 규칙(RLS)이 막음
-async function finishLeftoverDeletes() {
+// 이미 지워진 항목을 또 지워도 아무 일이 없음. 적어 둔 계정으로 들어와 있을 때만 꺼내짐 (pendingDelete.ts). 지운 종류를 돌려줌
+const LEFTOVER_RESYNC: Record<PendingKind, Resource[]> = { todo: ['todos', 'timeblocks'], schedule: ['schedules'], dday: ['ddays'], goal: ['monthlyGoals'] };
+
+async function finishLeftoverDeletes(): Promise<PendingKind[]> {
+  const done = new Set<PendingKind>();
   for (const entry of takeLeftoverDeletes()) {
     try {
       if (entry.kind === 'todo') {
@@ -1480,11 +1499,13 @@ async function finishLeftoverDeletes() {
       } else if (entry.kind === 'schedule') await db.deleteSchedule(entry.id);
       else if (entry.kind === 'dday') await db.deleteDDay(entry.id);
       else await db.deleteMonthlyGoal(entry.id);
+      done.add(entry.kind);
     } catch (err) {
       restoreLeftoverDelete(entry);
       reportError(err, 'leftover delete');
     }
   }
+  return [...done];
 }
 
 export function useApp() {
