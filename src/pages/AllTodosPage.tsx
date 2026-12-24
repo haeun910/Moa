@@ -95,9 +95,9 @@ function SubcategorySection({
       <div className="flex items-center gap-1 mb-1.5 min-h-7">
         <button onClick={() => setCollapsed(v => !v)} aria-expanded={!collapsed}
           className="flex items-center gap-1.5 min-w-0 -ml-1 px-1 py-0.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800/60 transition-colors">
-          {collapsed ? <ChevronRight size={14} className="text-gray-400 flex-shrink-0" /> : <ChevronDown size={14} className="text-gray-400 flex-shrink-0" />}
+          {collapsed ? <ChevronRight size={14} className="text-gray-500 flex-shrink-0 dark:text-gray-400" /> : <ChevronDown size={14} className="text-gray-500 flex-shrink-0 dark:text-gray-400" />}
           <span className="text-13px font-semibold text-gray-600 dark:text-gray-300 truncate">{subcat.name}</span>
-          <span className="text-xs tabular-nums text-gray-400 dark:text-gray-500">{group.todos.length}</span>
+          <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">{group.todos.length}</span>
         </button>
         <span className="flex-1" />
         {!collapsed && <AddButton label={`${subcat.name}에 추가`} onClick={onStartAdd} />}
@@ -121,14 +121,14 @@ function EmptyChips({ label, items }: { label: string; items: { id: string; name
   if (items.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5 mt-4">
-      <span className="text-xs text-gray-400 dark:text-gray-500 mr-0.5">{label}</span>
+      <span className="text-xs text-gray-500 dark:text-gray-400 mr-0.5">{label}</span>
       {items.map(item => (
         <Droppable key={item.id} id={item.id} overClassName="rounded-full ring-2 ring-leaf-500/60">
           <button type="button" onClick={item.onClick} title={item.title}
             className="inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-full text-xs font-medium text-gray-500 dark:text-gray-400 border border-dashed border-gray-300 dark:border-gray-700 hover:text-gray-900 dark:hover:text-white hover:border-gray-400 dark:hover:border-gray-500 transition-colors">
             {item.color && <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />}
             {item.name}
-            <Plus size={12} className="text-gray-400" />
+            <Plus size={12} className="text-gray-500 dark:text-gray-400" />
           </button>
         </Droppable>
       ))}
@@ -243,8 +243,8 @@ function CategoryBlock({ cat, subGroups, bare, onEdit, actions, onAdd, emptyHint
             <span className="text-15px font-bold tracking-[-0.02em] text-gray-900 dark:text-white truncate">{cat.name}</span>
             <span className="count-pill">{totalCount}</span>
             {collapsed
-              ? <ChevronRight size={15} className="text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors" />
-              : <ChevronDown size={15} className="text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors" />}
+              ? <ChevronRight size={15} className="text-gray-500 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors dark:text-gray-400" />
+              : <ChevronDown size={15} className="text-gray-500 group-hover:text-gray-700 dark:group-hover:text-gray-200 flex-shrink-0 transition-colors dark:text-gray-400" />}
           </button>
           {!collapsed && <AddButton label={`${cat.name}에 추가`} onClick={() => setAddingTo(bare.id)} />}
         </div>
@@ -257,7 +257,7 @@ function CategoryBlock({ cat, subGroups, bare, onEdit, actions, onAdd, emptyHint
       {!collapsed && (
         <div className="mt-3 [&>*:first-child]:mt-0">
           {totalCount === 0 && emptyHint && addingTo === null && (
-            <p className="text-13px text-gray-400 dark:text-gray-500 px-0.5 py-2">{emptyHint}</p>
+            <p className="text-13px text-gray-500 dark:text-gray-400 px-0.5 py-2">{emptyHint}</p>
           )}
           <TodoGroupList group={bare} onEdit={onEdit} actions={actions} />
           {addingTo === bare.id && (
@@ -517,7 +517,7 @@ export default function AllTodosPage() {
       <div className="fixed bottom-[62px] lg:bottom-0 left-0 lg:left-[76px] wide:left-[232px] right-0 z-40 pointer-events-none">
         <div className="max-w-3xl mx-auto px-4 lg:px-8 pb-3 lg:pb-6 pt-8 bg-gradient-to-t from-gray-50 via-gray-50/90 to-transparent dark:from-gray-950 dark:via-gray-950/90">
           <div className="pointer-events-auto bg-white dark:bg-gray-900 rounded-xl ring-1 ring-gray-200 dark:ring-gray-700 shadow-lg focus-within:ring-2 focus-within:ring-leaf-500 transition-shadow flex items-center gap-1 pl-3.5 pr-1.5 py-1.5">
-            <Plus size={16} className="text-gray-400 flex-shrink-0" />
+            <Plus size={16} className="text-gray-500 flex-shrink-0 dark:text-gray-400" />
             <input maxLength={LIMITS.title} ref={quickInputRef} type="text" value={quickTitle}
               onChange={e => setQuickTitle(e.target.value)}
               placeholder={placeholder}
@@ -577,7 +577,7 @@ export default function AllTodosPage() {
       {isEmpty && (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-gray-900 shadow-card flex items-center justify-center mb-4">
-            <Package size={24} className="text-gray-400" />
+            <Package size={24} className="text-gray-500 dark:text-gray-400" />
           </div>
           <p className="text-gray-700 dark:text-gray-200 font-semibold">저장소가 비어 있어요</p>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">언젠가 할 일을 날짜 없이 모아두는 곳이에요. 아래 입력창으로 추가해 보세요.</p>
