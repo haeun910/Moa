@@ -59,13 +59,22 @@ export interface QuickAddDraft {
   form: QuickAddForm;
 }
 let draft: QuickAddDraft | null = null;
+// 쓰던 글은 그것을 쓴 계정이 로그인해 있을 때만 돌려줌:
+// 같은 기기를 이어 쓰는 다음 사람(로그아웃 뒤 다른 계정으로 로그인)에게 앞사람이 쓰던 글이 보이면 안 됨
+let owner: string | null = null;
+let draftOwner: string | null = null;
+
+export function setQuickAddOwner(userId: string | null) {
+  owner = userId;
+}
 
 export function saveQuickAddDraft(next: QuickAddDraft) {
   draft = next.title.trim() || next.notes.trim() ? next : null;
+  draftOwner = owner;
 }
 
 export function readQuickAddDraft(): QuickAddDraft | null {
-  return draft;
+  return draft && draftOwner === owner ? draft : null;
 }
 
 // 고르던 것까지 이어서 쓸지: 종류·날짜를 정하지 않고 열었거나(+ 버튼), 처음과 같은 길로 다시 열었을 때만.
