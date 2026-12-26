@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { dropNoteDraftFor, keepNoteDraft } from '../lib/noteDraft';
+import { dropNoteDraftFor, keepNoteDraft, noteSignature, rememberNoteContent } from '../lib/noteDraft';
 import type { Note } from '../types';
 import { LIMITS } from '../lib/limits';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -104,6 +104,9 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
   const idRef = useRef<string | null>(note?.id ?? null);
   const latest = useRef({ title, content, folderId, pinned });
   latest.current = { title, content, folderId, pinned };
+  // 서버에 있을 수 있는 내용들: 열 때의 내용과 그 뒤로 서버에 보낸 내용.
+  // 떠날 때 적어 두는 글에 함께 적어서, 다음에 열 때 그사이 다른 기기에서 고친 메모를 덮어쓰지 않게 함 (noteDraft.ts)
+  const [known] = useState<string[]>(() => (note ? [noteSignature(note.title, note.content)] : []));
   const dirtyRef = useRef(false);
   const editedRef = useRef(false); // 이번에 열어서 실제로 고쳤는지 (안 고친 메모는 닫을 때 건드리지 않음)
   const creatingRef = useRef<Promise<void> | null>(null);
@@ -129,6 +132,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
         // 만드는 도중 또 저장이 불리면 중복 생성되지 않도록 기다렸다가 수정으로 처리
         if (creatingRef.current) { await creatingRef.current; dirtyRef.current = true; return save(); }
         creatingRef.current = (async () => {
+          rememberNoteContent(known, t, c);
           const created = await addNote(t, c, f);
           if (created) {
             idRef.current = created.id;
@@ -139,6 +143,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
         await creatingRef.current;
         creatingRef.current = null;
       } else {
+        rememberNoteContent(known, t, c);
         await updateNote(idRef.current, { title: t, content: c });
       }
       // 서버에 닿았으니 떠날 때 적어 둔 것은 필요 없음.
@@ -171,7 +176,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       const userId = userIdRef.current;
       if (dirtyRef.current && userId) {
         const { title, content, folderId } = latest.current;
-        keepNoteDraft({ userId, id: idRef.current, title, content, folderId, at: Date.now() });
+        keepNoteDraft({ userId, id: idRef.current, title, content, folderId, at: Date.now(), known: [...known] });
       }
       void saveRef.current();
     }
@@ -182,7 +187,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', saveNow);
     };
-  }, []);
+  }, [known]);
 
   // 다른 메모로 넘어가거나 닫을 때: 남은 변경은 바로 저장, 내용을 다 지운 메모는 삭제
   useEffect(() => () => {

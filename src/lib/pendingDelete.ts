@@ -133,14 +133,27 @@ function belongsTo(entry: LeftoverDelete, userId: string | null): boolean {
   return entry.user === undefined || entry.user === userId;
 }
 
-// 지난번에 끝내지 못한 삭제 목록을 꺼냄 (꺼낸 것은 적어 둔 곳에서 지움). 앱을 열 때 부름
+// 꺼내서 지우는 중인 것 (같은 것을 두 번 꺼내지 않게). 화면이 떠 있는 동안에만 기억함
+const taken = new Set<string>();
+
+// 지난번에 끝내지 못한 삭제 목록을 꺼냄. 앱을 열 때 부름.
+// 꺼낸 것은 적어 둔 곳에 그대로 두고, 삭제가 끝난 것이 확인되면 그때 지움 (settleLeftoverDelete):
+// 꺼내면서 먼저 지우면, 지우는 도중에 창이 닫히거나 새로 고쳐졌을 때 남은 것을 다시 시도할 길이 없어짐
 export function takeLeftoverDeletes(now = Date.now(), userId: string | null = owner): LeftoverDelete[] {
   const list = readStore();
   const mine = tabId();
-  const due = list.filter(e => belongsTo(e, userId) && !pending.has(e.id) && ((mine !== '' && e.tab === mine) || now - e.at >= LEFTOVER_MIN_AGE_MS));
-  const kept = list.filter(e => !due.includes(e) && now - e.at < LEFTOVER_MAX_AGE_MS);
+  const due = list.filter(e => belongsTo(e, userId) && !pending.has(e.id) && !taken.has(e.id) && ((mine !== '' && e.tab === mine) || now - e.at >= LEFTOVER_MIN_AGE_MS));
+  // 아주 오래된 다른 계정의 기록은 치움 (이 계정이 지금 꺼낸 것과 지우는 중인 것은 둠)
+  const kept = list.filter(e => due.includes(e) || taken.has(e.id) || now - e.at < LEFTOVER_MAX_AGE_MS);
   if (kept.length !== list.length) writeStore(kept);
+  for (const e of due) taken.add(e.id);
   return due;
+}
+
+// 꺼낸 삭제의 결과를 알림. 끝났으면 적어 둔 것을 지우고, 실패했으면 그대로 두어 다음 기회에 다시 꺼내짐
+export function settleLeftoverDelete(entry: LeftoverDelete, done: boolean) {
+  taken.delete(entry.id);
+  if (done) forget(entry.id);
 }
 
 // 아직 꺼낼 때가 안 된 것(다른 창이 방금 적은 것)이 있으면, 꺼낼 수 있게 될 때까지 남은 시간(ms). 없으면 null.
@@ -152,11 +165,6 @@ export function leftoverDeleteWait(now = Date.now(), userId: string | null = own
     .map(e => e.at + LEFTOVER_MIN_AGE_MS - now)
     .filter(ms => ms > 0);
   return waits.length > 0 ? Math.min(...waits) : null;
-}
-
-// 꺼낸 삭제가 또 실패했을 때 다음 기회에 다시 시도하도록 되돌려 놓음
-export function restoreLeftoverDelete(entry: LeftoverDelete) {
-  writeStore([...readStore().filter(e => e.id !== entry.id), entry]);
 }
 
 function subscribe(listener: () => void) {

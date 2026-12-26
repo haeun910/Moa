@@ -75,7 +75,9 @@ export default function QuickAddSheet({ request, onClose }: { request: QuickAddR
     title, notes, origin,
     form: { kind, date, endDate, multiDay, categoryId, subcategoryId, startTime, endTime, repeat, remind, ddayDate, withPlan },
   };
-  useEffect(() => () => saveQuickAddDraft(draftRef.current), []);
+  // 추가를 마치고 닫는 경우(D-Day 준비 계획으로 넘어갈 때)는 기억하지 않음: 남겨 두면 다음에 열 때 같은 것이 또 채워져 중복으로 추가됨
+  const submittedRef = useRef(false);
+  useEffect(() => () => saveQuickAddDraft(submittedRef.current ? null : draftRef.current), []);
 
   // 처음 열 때와 안쪽 화면에서 돌아올 때 이름 칸으로 (키보드가 바로 올라오게)
   useLayoutEffect(() => {
@@ -149,6 +151,7 @@ export default function QuickAddSheet({ request, onClose }: { request: QuickAddR
         if (!created) return;
         if (withPlan) {
           // 준비 계획 화면으로 바로 (D-Day 창의 "준비 계획 세우기"와 같은 길)
+          submittedRef.current = true;
           setPlanTarget(currentScreen, created.id);
           setCurrentScreen('project');
           onClose();
