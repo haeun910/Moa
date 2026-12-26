@@ -32,7 +32,7 @@ interface Added { key: number; kind: QuickAddKind; title: string; meta: string }
 // 할 일·일정·D-Day를 한곳에서 추가하고, 추가한 뒤에도 닫히지 않아 연달아 쓸 수 있음
 export default function QuickAddSheet({ request, onClose }: { request: QuickAddRequest; onClose: () => void }) {
   const {
-    categories, subcategories, currentScreen, setCurrentScreen,
+    activeCategories: categories, subcategories, currentScreen, setCurrentScreen, // 보관한 카테고리는 고르는 칸에서 뺌
     addTodo, addTodoSeries, addSchedule, addScheduleSeries, addDDay,
   } = useApp();
   const today = todayKey();

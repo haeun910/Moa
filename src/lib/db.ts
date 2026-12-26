@@ -121,7 +121,7 @@ export async function createCategory(userId: string, name: string, color: string
   return data;
 }
 
-export async function updateCategory(id: string, updates: Partial<Pick<DbCategory, 'name' | 'color' | 'sort_order' | 'description'>>): Promise<void> {
+export async function updateCategory(id: string, updates: Partial<Pick<DbCategory, 'name' | 'color' | 'sort_order' | 'description' | 'archived_at'>>): Promise<void> {
   const { error } = await supabase.from('categories').update(updates).eq('id', id);
   if (error) throw error;
 }

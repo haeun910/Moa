@@ -1,3 +1,4 @@
+import { categoryChoices, isArchivedCategory } from '../lib/categoryArchive';
 import { useState } from 'react';
 import { X, Plus, Trash2, Clock, Flag, Check } from 'lucide-react';
 import type { Todo } from '../types';
@@ -246,7 +247,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
               >
                 없음
               </button>
-              {categories.map(cat => (
+              {categoryChoices(categories, todo?.categoryId ?? defaultCategoryId).map(cat => (
                 <button
                   key={cat.id}
                   onClick={() => selectCategory(cat.id)}
@@ -262,6 +263,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
                     style={{ backgroundColor: categoryId === cat.id ? 'rgba(0,0,0,0.35)' : cat.color }}
                   />
                   {cat.name}
+                  {isArchivedCategory(cat) && <span className="text-10px font-normal opacity-75">보관됨</span>}
                 </button>
               ))}
             </div>

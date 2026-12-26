@@ -1,3 +1,4 @@
+import { categoryChoices, isArchivedCategory } from '../lib/categoryArchive';
 import { useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import { ChevronLeft, ChevronDown, Flag, Plus, Pencil, CalendarDays, Shuffle, Check, AlertCircle, Trash2, Milestone } from 'lucide-react';
@@ -589,11 +590,12 @@ function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
       <Field label="카테고리">
         <div className="flex flex-wrap gap-1.5">
           <button onClick={() => onChange({ ...plan, categoryId: null, subcategoryId: null })} className={chip(plan.categoryId === null)}>없음</button>
-          {categories.map(c => (
+          {categoryChoices(categories, plan.categoryId).map(c => (
             <button key={c.id} onClick={() => { onChange({ ...plan, categoryId: c.id, subcategoryId: null }); setAdding(false); }}
               className={`${chip(plan.categoryId === c.id)} inline-flex items-center gap-1.5`}>
               <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: plan.categoryId === c.id ? 'rgba(255,255,255,0.85)' : c.color }} />
               {c.name}
+              {isArchivedCategory(c) && <span className="text-10px font-normal opacity-75">보관됨</span>}
             </button>
           ))}
         </div>

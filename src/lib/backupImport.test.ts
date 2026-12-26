@@ -56,6 +56,15 @@ describe('buildImportPlan', () => {
     expect(plan.rows.categories.every(c => c.is_default === false)).toBe(true);
   });
 
+  it('보관한 카테고리는 보관한 채로 가져오고, 보관 기록이 없는 파일은 그 칸을 보내지 않음', async () => {
+    const file = JSON.parse(backup(ME));
+    file.categories[1].archived_at = '2026-12-20T03:00:00Z';
+    const plan = await buildImportPlan(JSON.stringify(file), ME, empty);
+    expect(plan.rows.categories.find(c => c.name === '운동')).toMatchObject({ archived_at: '2026-12-20T03:00:00.000Z' });
+    // 029를 실행하기 전 DB에도 넣을 수 있게, 쓰는 중인 카테고리에는 archived_at 칸 자체가 없음
+    expect(plan.rows.categories.find(c => c.name === '공부')).not.toHaveProperty('archived_at');
+  });
+
   it('이미 있는 항목은 그대로 두고 없는 것만 넣음 (두 번 가져와도 늘지 않음)', async () => {
     const first = await buildImportPlan(backup(ME), ME, empty);
     const current: CurrentData = {

@@ -31,7 +31,7 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 // 폰·태블릿 세로 화면의 홈: 한 줄 머리글, 이번 주 띠, D-Day 칩, 카드 없는 일정·할 일 목록.
 // 넓은 화면(1024px 이상)은 예전 홈(HomePage)을 그대로 씀
 export default function MobileHomePage() {
-  const { todos, schedules, ddays, monthlyGoals, notices, settings, toggleMonthlyGoal, toggleSchedule, setCurrentScreen } = useApp();
+  const { activeTodos: todos, schedules, ddays, monthlyGoals, notices, settings, toggleMonthlyGoal, toggleSchedule, setCurrentScreen } = useApp();
   const now = useNow(60_000);
   const today = format(now, 'yyyy-MM-dd');
   const [picked, setPicked] = useState<string | null>(null); // 이번 주 띠에서 고른 날 (null = 오늘)

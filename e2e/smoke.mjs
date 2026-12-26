@@ -1316,6 +1316,102 @@ try {
     await context.close();
   }
 
+  // 23) 끝난 카테고리 보관하기: 고르는 칸·홈·저장소에서 빠지고 달력에는 남음, 다시 꺼내면 돌아옴
+  {
+    const { context, page, errors } = await loggedInContext({ viewport: { width: 1440, height: 1000 } });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+    const yesterday = (() => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+    const base = { user_id: USER_ID, completed: false, due_date: null, is_dday: false, start_time: null, notes: null, series_id: null, skipped: false, subcategory_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+    const cats = [['c-school', '학교'], ['c-toeic', '토익']].map(([id, name], i) => ({ id, user_id: USER_ID, name, color: '#4F73A8', description: null, is_default: false, sort_order: i, created_at: '2026-01-01T00:00:00Z' }));
+    const rows = [
+      { ...base, id: 'a1', title: '과제 내기', category_id: 'c-school', date: today, sort_order: 1 },
+      { ...base, id: 'a2', title: '토익 모의고사', category_id: 'c-toeic', date: today, sort_order: 2 },
+      { ...base, id: 'a3', title: '토익 오답 정리', category_id: 'c-toeic', date: yesterday, sort_order: 3 },
+      { ...base, id: 'a4', title: '토익 단어장 사기', category_id: 'c-toeic', date: null, sort_order: 4 },
+      { ...base, id: 'a5', title: '학생증 재발급', category_id: 'c-school', date: null, sort_order: 5 },
+    ];
+    const writes = [];
+    await page.route(`${SUPABASE}/rest/v1/**`, route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const table = url.pathname.replace('/rest/v1/', '');
+      if (req.method() !== 'GET') {
+        writes.push(`${req.method()} ${table} ${url.search} ${req.postData() ?? ''}`);
+        return route.fulfill({ json: [] });
+      }
+      const first = !Number(url.searchParams.get('offset') ?? 0);
+      if (table === 'todos') return route.fulfill({ json: first ? rows : [] });
+      if (table === 'categories') return route.fulfill({ json: cats });
+      if (table === 'subcategories') return route.fulfill({ json: [] });
+      return route.fallback();
+    });
+    const wrote = async (test, what) => {
+      for (let i = 0; i < 30 && !writes.some(test); i++) await page.waitForTimeout(100);
+      if (!writes.some(test)) throw new Error(`${what} 저장 안 됨: ${writes.join(' | ')}`);
+    };
+    const nav = name => page.getByRole('button', { name, exact: true }).first().click();
+    const main = page.locator('main');
+    try {
+      await page.goto(BASE);
+      await main.getByText('토익 모의고사').waitFor({ timeout: 15000 }); // 보관 전에는 홈 오늘 할 일에 보임
+      if (!(await main.getByText(/밀린 할 일 1개/).count())) throw new Error('보관 전에는 어제 못 끝낸 토익 할 일이 밀린 할 일로 셈해져야 함');
+      await nav('설정');
+      await page.getByRole('button', { name: '할 일 정리' }).first().click(); // 컴퓨터 설정은 왼쪽 분류에서 고름
+      await page.getByRole('button', { name: /카테고리 관리/ }).first().click();
+      await page.getByRole('heading', { name: '카테고리 관리' }).waitFor({ timeout: 5000 });
+      // 보관 버튼 → 무슨 일이 생기는지 안내 → 보관
+      await page.getByRole('button', { name: '토익 보관' }).click();
+      const note = page.getByRole('status').filter({ hasText: '보관하면' });
+      await note.waitFor({ timeout: 3000 });
+      if (!/할 일 3개는 지워지지 않고/.test(await note.innerText()) || !/끝내지 않은 할 일 3개/.test(await note.innerText())) throw new Error(`안내 문구: ${await note.innerText()}`);
+      await page.getByRole('button', { name: '보관', exact: true }).click();
+      await wrote(w => w.startsWith('PATCH categories') && w.includes('c-toeic') && /"archived_at":"20/.test(w), '보관');
+      await page.getByText('토익을 보관했어요').waitFor({ timeout: 3000 });
+      if (await page.getByRole('button', { name: '토익 보관' }).count()) throw new Error('보관한 카테고리가 쓰는 중 목록에 남아 있음');
+      await page.getByRole('button', { name: /보관한 카테고리 1개/ }).click();
+      await page.getByRole('button', { name: '토익 다시 꺼내기' }).waitFor({ timeout: 3000 });
+      // 같은 이름으로 새로 만들면 보관함에 있다고 알려줌
+      await page.getByRole('button', { name: '카테고리 추가' }).click();
+      await page.getByPlaceholder('카테고리 이름').fill('토익');
+      await page.getByRole('button', { name: '추가', exact: true }).click();
+      await page.getByText(/'토익'은 보관한 카테고리에 있어요/).waitFor({ timeout: 3000 });
+      if (writes.some(w => w.startsWith('POST categories'))) throw new Error('같은 이름의 카테고리가 새로 만들어짐');
+      await page.getByRole('button', { name: '취소' }).first().click();
+
+      // 홈: 오늘 할 일과 밀린 할 일에서 빠짐
+      await nav('홈');
+      await main.getByText('과제 내기').waitFor({ timeout: 5000 });
+      if (await main.getByText('토익 모의고사').count()) throw new Error('홈 오늘 할 일에 보관한 카테고리의 할 일이 보임');
+      if (await main.getByText(/밀린 할 일 \d+개/).count()) throw new Error('보관한 카테고리의 할 일이 밀린 할 일로 셈해짐');
+      // 저장소: 보관한 카테고리와 그 할 일이 안 보임
+      await nav('저장소');
+      await main.getByText('학생증 재발급').waitFor({ timeout: 5000 });
+      if (await main.getByText('토익 단어장 사기').count()) throw new Error('저장소에 보관한 카테고리의 할 일이 보임');
+      if (await main.getByRole('button', { name: /토익/ }).count()) throw new Error('저장소에 보관한 카테고리 칩·필터가 보임');
+      // 달력: 지난 기록으로 남음 (월 달력은 카테고리 이름으로 묶어 보여줌)
+      await nav('달력');
+      await main.getByText('토익').first().waitFor({ timeout: 5000 });
+      console.log('✅ 카테고리 보관: 홈·밀린 할 일·저장소에서 빠지고 달력에는 남음, 같은 이름은 보관함 안내');
+
+      // 다시 꺼내기 → 목록 맨 아래로, 홈에 다시 보임
+      await nav('설정');
+      await page.getByRole('button', { name: '할 일 정리' }).first().click(); // 컴퓨터 설정은 왼쪽 분류에서 고름
+      await page.getByRole('button', { name: /카테고리 관리/ }).first().click();
+      await page.getByRole('button', { name: /보관한 카테고리 1개/ }).click();
+      await page.getByRole('button', { name: '토익 다시 꺼내기' }).click();
+      await wrote(w => w.startsWith('PATCH categories') && w.includes('c-toeic') && w.includes('"archived_at":null') && w.includes('"sort_order":2'), '다시 꺼내기');
+      await page.getByRole('button', { name: '토익 보관' }).waitFor({ timeout: 3000 });
+      if (await page.getByRole('button', { name: /보관한 카테고리/ }).count()) throw new Error('다 꺼냈는데 보관한 카테고리 칸이 남아 있음');
+      await nav('홈');
+      await main.getByText('토익 모의고사').waitFor({ timeout: 5000 });
+      console.log('✅ 카테고리 다시 꺼내기: 쓰는 중 목록 맨 아래로 돌아오고 홈에 다시 보임');
+    } catch (e) {
+      fail(`카테고리 보관 (${e.message})`);
+    }
+    if (errors.length) fail(`카테고리 보관 화면에서 오류: ${errors.join(' / ')}`);
+    await context.close();
+  }
+
   await browser.close();
 } finally {
   server.kill();
