@@ -438,8 +438,9 @@ try {
   // 8) 태블릿 타임박스: 블록을 꾹 눌러 다른 요일 칸으로 끌어도 놓으면 저장됨
   //    (다른 칸으로 옮겨 그려지면서 처음 누른 요소가 화면에서 떨어져도 손을 뗀 것을 놓치지 않아야 함)
   {
-    const { context, page, errors } = await loggedInContext({ viewport: { width: 810, height: 1080 } });
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+    // 수요일로 시계를 고정: 실제 날짜를 쓰면 토요일(주의 마지막 칸)에는 오른쪽으로 끌 칸이 없어서 실패함
+    const { context, page, errors } = await loggedInContext({ viewport: { width: 810, height: 1080 }, fixedTime: '2026-11-18T10:00:00+09:00' });
+    const today = '2026-11-18';
     const block = {
       id: 'tb-drag', user_id: USER_ID, title: '집중 작업', todo_id: null, color: null,
       start_at: new Date(`${today}T09:00:00+09:00`).toISOString(), end_at: new Date(`${today}T10:30:00+09:00`).toISOString(),
