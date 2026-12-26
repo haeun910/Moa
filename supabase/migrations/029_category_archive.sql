@@ -6,3 +6,6 @@
 -- 기존 데이터는 바뀌지 않고, 여러 번 실행해도 안전함
 -- ============================================================
 alter table public.categories add column if not exists archived_at timestamptz;
+
+-- 앱(PostgREST)이 새 칸을 바로 알아보게 함
+notify pgrst, 'reload schema';
