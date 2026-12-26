@@ -2,8 +2,8 @@
 -- 모아(Moa) - Supabase 전체 스키마 (새 프로젝트용)
 --
 -- 새 Supabase 프로젝트를 만들 때 SQL Editor에서 이 파일 하나만 실행하면
--- migrations/001 ~ 016, 018 을 모두 실행한 것과 같은 상태가 됩니다.
--- (017_timebox_push_cron.sql 은 알림 설정을 마친 뒤 따로 실행 - README 참고)
+-- migrations/001 ~ 016, 018 ~ 025, 027, 028 을 모두 실행한 것과 같은 상태가 됩니다.
+-- (예약 작업 두 개는 따로 실행: 017_timebox_push_cron.sql 은 알림 설정을 마친 뒤, 026_guest_cleanup_cron.sql 은 이 파일 다음에 - README 참고)
 --
 -- 이미 운영 중인 DB에는 이 파일을 실행하지 말고, 아직 실행하지 않은 migrations 파일만 번호 순서대로 실행하세요.
 -- 이 파일과 마이그레이션 결과가 같은지는 supabase/tests/check_schema.sh 로 검사합니다.
@@ -27,7 +27,8 @@ create table if not exists public.categories (
   created_at  timestamptz not null default now(),
   description text,                          -- 저장소 화면에서만 보이는 카테고리 설명
   constraint categories_name_length        check (char_length(name) <= 100),
-  constraint categories_description_length check (char_length(description) <= 20000)
+  constraint categories_description_length check (char_length(description) <= 20000),
+  constraint categories_color_length check (char_length(color) <= 32)
 );
 
 -- 하위카테고리 (카테고리 하위의 그룹 - 예: "프로젝트" 카테고리 안의 "재가센터 관리앱")
@@ -70,7 +71,9 @@ create table if not exists public.todos (
   constraint todos_title_length check (char_length(title) <= 500),
   constraint todos_notes_length check (char_length(notes) <= 20000),
   constraint todos_remind_minutes_range check (remind_minutes between 0 and 10080),
-  constraint todos_time_zone_length check (char_length(time_zone) <= 64)
+  constraint todos_time_zone_length check (char_length(time_zone) <= 64),
+  constraint todos_start_time_length check (char_length(start_time) <= 8),
+  constraint todos_end_time_length check (char_length(end_time) <= 8)
 );
 
 -- 메모 폴더
@@ -108,7 +111,9 @@ create table if not exists public.user_settings (
   hidden_category_ids uuid[] not null default '{}',
   calendar_text_size  text not null default 'medium',   -- 'small' | 'medium' | 'large'
   show_holidays       boolean not null default true,    -- 한국 공휴일 표시
-  hidden_features     text[] not null default '{}'      -- 메뉴에서 숨긴 기능 ('timebox' | 'all' | 'notes')
+  hidden_features     text[] not null default '{}',  -- 메뉴에서 숨긴 기능 ('timebox' | 'all' | 'notes')
+  constraint user_settings_text_length check (char_length(theme) <= 20 and char_length(default_screen) <= 20 and char_length(list_sort_by) <= 20 and char_length(calendar_text_size) <= 20),
+  constraint user_settings_list_size check (cardinality(hidden_category_ids) <= 500 and cardinality(hidden_features) <= 20 and char_length(array_to_string(hidden_features, ',')) <= 200)
 );
 
 -- 이번 달 목표
@@ -120,7 +125,8 @@ create table if not exists public.monthly_goals (
   completed   boolean not null default false,
   sort_order  integer not null default 0,
   created_at  timestamptz not null default now(),
-  constraint monthly_goals_title_length check (char_length(title) <= 500)
+  constraint monthly_goals_title_length check (char_length(title) <= 500),
+  constraint monthly_goals_month_length check (char_length(month) <= 10)
 );
 
 -- D-Day
@@ -162,7 +168,9 @@ create table if not exists public.schedules (
   constraint schedules_end_date_order check (end_date is null or end_date >= date),
   constraint schedules_notes_length check (char_length(notes) <= 20000),
   constraint schedules_remind_minutes_range check (remind_minutes between 0 and 10080),
-  constraint schedules_time_zone_length check (char_length(time_zone) <= 64)
+  constraint schedules_time_zone_length check (char_length(time_zone) <= 64),
+  constraint schedules_start_time_length check (char_length(start_time) <= 8),
+  constraint schedules_end_time_length check (char_length(end_time) <= 8)
 );
 
 -- 공지사항 (관리자만 작성, 로그인한 모두가 읽음)
@@ -182,7 +190,8 @@ create table if not exists public.feedback (
   user_id      uuid not null references auth.users(id) on delete cascade,
   content      text not null check (char_length(content) between 1 and 2000),
   app_version  text,
-  created_at   timestamptz not null default now()
+  created_at   timestamptz not null default now(),
+  constraint feedback_app_version_length check (char_length(app_version) <= 32)
 );
 
 -- 타임박스 ("언제 무엇을 하겠다"는 시간 블록)
@@ -201,8 +210,22 @@ create table if not exists public.timeblocks (
   created_at      timestamptz not null default now(),
   series_id       uuid,                      -- 같은 반복(매주 고정 등)으로 만들어진 블록 묶음
   constraint timeblocks_time_order check (end_at > start_at),
-  constraint timeblocks_title_length check (char_length(title) <= 500)
+  constraint timeblocks_title_length check (char_length(title) <= 500),
+  constraint timeblocks_color_length check (char_length(color) <= 32)
 );
+
+-- 알림 서비스(구글, 애플, 모질라, 마이크로소프트)의 주소만 허용.
+-- 주소의 호스트 부분에는 영문 소문자·숫자·하이픈·점만 올 수 있고 바로 뒤에 /가 와야 하므로 '#', '@', '?'로 속일 수 없음
+create or replace function public.is_push_endpoint_allowed(p_endpoint text)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select p_endpoint is not null
+     and char_length(p_endpoint) <= 2048
+     and p_endpoint ~ '^https://(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)+push\.apple\.com|([a-z0-9-]+\.)+notify\.windows\.com)/[^[:space:]]*$';
+$$;
 
 -- 웹 푸시 구독 (기기/브라우저마다 한 줄)
 create table if not exists public.push_subscriptions (
@@ -213,7 +236,18 @@ create table if not exists public.push_subscriptions (
   auth        text not null,
   time_zone   text,
   user_agent  text,
-  created_at  timestamptz not null default now()
+  created_at  timestamptz not null default now(),
+  constraint push_subscriptions_endpoint_allowed check (public.is_push_endpoint_allowed(endpoint)),
+  constraint push_subscriptions_key_length check (char_length(p256dh) <= 200 and char_length(auth) <= 100),
+  constraint push_subscriptions_meta_length check (char_length(time_zone) <= 64 and char_length(user_agent) <= 500)
+);
+
+-- 테스트 알림 횟수 제한: 10초에 한 번, 하루 30번 (발송 함수만 읽고 씀. 정책이 없어서 사용자는 접근할 수 없음)
+create table if not exists public.push_test_log (
+  user_id  uuid primary key references auth.users(id) on delete cascade,
+  day      date not null default current_date,
+  sent     integer not null default 0,
+  last_at  timestamptz not null default now()
 );
 
 -- ============================================================
@@ -423,6 +457,7 @@ alter table public.notices            enable row level security;
 alter table public.feedback           enable row level security;
 alter table public.timeblocks         enable row level security;
 alter table public.push_subscriptions enable row level security;
+alter table public.push_test_log     enable row level security; -- 정책 없음: 발송 함수(관리자 키)만 접근
 
 drop policy if exists "categories: own data" on public.categories;
 create policy "categories: own data" on public.categories
@@ -708,6 +743,7 @@ revoke all on function public.cleanup_inactive_guests(integer) from public, anon
 grant execute on function public.cleanup_inactive_guests(integer) to service_role;
 
 -- 웹 푸시 구독 등록: 같은 브라우저에서 다른 계정으로 로그인하면 기존 줄을 지우고 새로 등록
+-- 알림 서비스가 아닌 주소는 받지 않고, 기기 정보는 길이를 잘라서 넣음
 create or replace function public.register_push_subscription(
   p_endpoint text, p_p256dh text, p_auth text, p_time_zone text, p_user_agent text
 ) returns void
@@ -719,17 +755,158 @@ begin
   if auth.uid() is null then
     raise exception 'not authenticated';
   end if;
+  if not public.is_push_endpoint_allowed(p_endpoint) then
+    raise exception 'moa_push_endpoint: push endpoint is not an allowed push service' using errcode = '22023';
+  end if;
   delete from public.push_subscriptions where endpoint = p_endpoint;
   insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, time_zone, user_agent)
-  values (auth.uid(), p_endpoint, p_p256dh, p_auth, p_time_zone, p_user_agent);
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth, left(p_time_zone, 64), left(p_user_agent, 500));
 end;
 $$;
 
 revoke all on function public.register_push_subscription(text, text, text, text, text) from public, anon;
 grant execute on function public.register_push_subscription(text, text, text, text, text) to authenticated;
 
+-- 한 사람이 알림 받을 기기는 최근 10대까지 (넘으면 가장 오래된 것부터 지움)
+create or replace function public.trim_push_subscriptions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.push_subscriptions
+   where id in (
+     select p.id from public.push_subscriptions p
+      where p.user_id = new.user_id
+      order by (p.id = new.id) desc, p.created_at desc
+      offset 10
+   );
+  return null;
+end;
+$$;
+
+drop trigger if exists push_subscriptions_trim on public.push_subscriptions;
+create trigger push_subscriptions_trim
+  after insert on public.push_subscriptions
+  for each row execute function public.trim_push_subscriptions();
+
+-- 'ok' = 보내도 됨, 'wait' = 방금 보냄(10초 안), 'daily' = 오늘 30번을 다 씀
+create or replace function public.claim_push_test(p_user_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  r public.push_test_log;
+begin
+  insert into public.push_test_log (user_id, day, sent, last_at)
+  values (p_user_id, current_date, 0, clock_timestamp() - interval '1 hour')
+  on conflict (user_id) do nothing;
+  select * into r from public.push_test_log where user_id = p_user_id for update;
+  if r.day <> current_date then
+    r.day := current_date;
+    r.sent := 0;
+  end if;
+  if r.last_at > clock_timestamp() - interval '10 seconds' then
+    return 'wait';
+  end if;
+  if r.sent >= 30 then
+    return 'daily';
+  end if;
+  update public.push_test_log set day = r.day, sent = r.sent + 1, last_at = clock_timestamp() where user_id = p_user_id;
+  return 'ok';
+end;
+$$;
+
+revoke all on function public.claim_push_test(uuid) from public, anon, authenticated;
+grant execute on function public.claim_push_test(uuid) to service_role;
+
+-- 한 계정이 만들 수 있는 항목 수 상한 (프로그램으로 직접 요청해 DB를 채우는 것을 막음. 보통 사용자는 닿지 않는 넉넉한 값)
+-- 한 번의 추가(여러 줄이어도)마다 한 번만 셈
+create or replace function public.enforce_row_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  over_user uuid;
+begin
+  -- 같은 계정의 추가는 한 번에 하나씩만 세도록 줄을 세움 (거래가 끝날 때 풀림).
+  -- 안 그러면 동시에 들어온 추가가 서로의 아직 확정되지 않은 줄을 못 보고 모두 통과해 상한을 넘김.
+  -- 표와 상관없이 계정 하나에 잠금 하나라, 여러 표에 넣는 거래끼리 순서가 엇갈려 멈추는 일이 없음
+  perform pg_advisory_xact_lock(hashtext('moa_row_limit'), hashtext(u::text))
+    from (select distinct user_id as u from inserted_rows order by 1) s;
+  execute format(
+    'select t.user_id from public.%I t
+      where t.user_id in (select distinct user_id from inserted_rows)
+      group by t.user_id having count(*) > $1 limit 1', tg_table_name)
+    into over_user using tg_argv[0]::integer;
+  if over_user is not null then
+    raise exception 'moa_row_limit: % rows per account are limited to %', tg_table_name, tg_argv[0] using errcode = 'P0001';
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function public.enforce_row_limit() from public, anon, authenticated;
+
+drop trigger if exists todos_row_limit on public.todos;
+create trigger todos_row_limit
+  after insert on public.todos
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('30000');
+drop trigger if exists schedules_row_limit on public.schedules;
+create trigger schedules_row_limit
+  after insert on public.schedules
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('20000');
+drop trigger if exists timeblocks_row_limit on public.timeblocks;
+create trigger timeblocks_row_limit
+  after insert on public.timeblocks
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('30000');
+drop trigger if exists notes_row_limit on public.notes;
+create trigger notes_row_limit
+  after insert on public.notes
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('3000');
+drop trigger if exists note_folders_row_limit on public.note_folders;
+create trigger note_folders_row_limit
+  after insert on public.note_folders
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('200');
+drop trigger if exists categories_row_limit on public.categories;
+create trigger categories_row_limit
+  after insert on public.categories
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('200');
+drop trigger if exists subcategories_row_limit on public.subcategories;
+create trigger subcategories_row_limit
+  after insert on public.subcategories
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('1000');
+drop trigger if exists monthly_goals_row_limit on public.monthly_goals;
+create trigger monthly_goals_row_limit
+  after insert on public.monthly_goals
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('2000');
+drop trigger if exists ddays_row_limit on public.ddays;
+create trigger ddays_row_limit
+  after insert on public.ddays
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('2000');
+drop trigger if exists feedback_row_limit on public.feedback;
+create trigger feedback_row_limit
+  after insert on public.feedback
+  referencing new table as inserted_rows
+  for each statement execute function public.enforce_row_limit('200');
+
 -- 지금 알려야 할 타임박스를 가져가면서 "보냄"으로 표시 (알림 발송 함수 전용)
-create or replace function public.claim_due_timeblock_reminders()
+-- 한 번에 p_limit개까지만 (오전 9시처럼 몰릴 때 발송 함수가 나눠서 보내도록)
+create or replace function public.claim_due_timeblock_reminders(p_limit integer default 500)
 returns table (
   block_id uuid, owner_id uuid, block_title text,
   block_start timestamptz, block_end timestamptz, block_remind integer
@@ -754,6 +931,8 @@ as $$
        )
        and b.start_at - make_interval(mins => b.remind_minutes) <= now()
        and b.start_at - make_interval(mins => b.remind_minutes) > now() - interval '10 minutes'
+     order by b.start_at
+     limit p_limit
      for update of b skip locked
   )
   update public.timeblocks b
@@ -769,12 +948,12 @@ as $$
     b.remind_minutes;
 $$;
 
-revoke all on function public.claim_due_timeblock_reminders() from public, anon, authenticated;
-grant execute on function public.claim_due_timeblock_reminders() to service_role;
+revoke all on function public.claim_due_timeblock_reminders(integer) from public, anon, authenticated;
+grant execute on function public.claim_due_timeblock_reminders(integer) to service_role;
 
 -- 지금 알려야 할 할 일·일정을 가져가면서 "보냄"으로 표시 (알림 발송 함수 전용)
 -- 끝낸 일, 안 하기로 한 일은 보내지 않음. 10분 넘게 지난 알림은 버림 (서버가 잠깐 멈췄다 돌아와도 한꺼번에 쏟아지지 않게)
-create or replace function public.claim_due_item_reminders()
+create or replace function public.claim_due_item_reminders(p_limit integer default 500)
 returns table (
   item_kind text, item_id uuid, owner_id uuid, item_title text,
   item_date date, item_start text, item_end text, item_remind integer
@@ -792,6 +971,8 @@ as $$
        and t.remind_at > now() - interval '10 minutes'
        and not t.completed
        and not t.skipped
+     order by t.remind_at
+     limit p_limit
      for update of t skip locked
   ),
   sent_todos as (
@@ -809,6 +990,8 @@ as $$
        and s.remind_at <= now()
        and s.remind_at > now() - interval '10 minutes'
        and not s.completed
+     order by s.remind_at
+     limit p_limit
      for update of s skip locked
   ),
   sent_schedules as (
@@ -823,8 +1006,8 @@ as $$
   select * from sent_schedules;
 $$;
 
-revoke all on function public.claim_due_item_reminders() from public, anon, authenticated;
-grant execute on function public.claim_due_item_reminders() to service_role;
+revoke all on function public.claim_due_item_reminders(integer) from public, anon, authenticated;
+grant execute on function public.claim_due_item_reminders(integer) to service_role;
 
 -- 순서 바꾸기를 요청 한 번으로 저장 (RLS 그대로 적용 → 본인 행만 바뀜)
 create or replace function public.reorder_items(p_table text, p_ids uuid[])

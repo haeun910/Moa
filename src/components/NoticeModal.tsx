@@ -45,6 +45,7 @@ export default function NoticeModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-overlay" onClick={handleBackdrop}>
       <div
+        role="dialog" aria-modal="true" aria-label="공지사항"
         className="modal-panel max-w-lg"
         style={{ maxHeight: '85vh' }}
         onClick={e => e.stopPropagation()}
@@ -63,7 +64,7 @@ export default function NoticeModal({ onClose }: { onClose: () => void }) {
               </button>
             )}
             <button onClick={onClose} aria-label="닫기"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
               <X size={18} />
             </button>
           </div>
@@ -101,7 +102,7 @@ export default function NoticeModal({ onClose }: { onClose: () => void }) {
           ) : notices.length === 0 ? (
             <div className="text-center py-12">
               <Megaphone size={28} className="text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-sm text-gray-400 dark:text-gray-500">아직 등록된 공지가 없어요</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">아직 등록된 공지가 없어요</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -112,7 +113,7 @@ export default function NoticeModal({ onClose }: { onClose: () => void }) {
                     {isAdmin && (
                       <div className="flex items-center gap-1 flex-shrink-0">
                         <button onClick={() => openEdit(n)} aria-label="공지 편집"
-                          className="text-gray-400 hover:text-leaf-600 transition-colors p-1">
+                          className="text-gray-500 dark:text-gray-400 hover:text-leaf-600 transition-colors p-1">
                           <Pencil size={13} />
                         </button>
                         {confirmDeleteId === n.id ? (
@@ -120,7 +121,7 @@ export default function NoticeModal({ onClose }: { onClose: () => void }) {
                             className="text-11px px-2 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium">확인</button>
                         ) : (
                           <button onClick={() => handleDelete(n.id)} aria-label="공지 삭제"
-                            className="text-gray-400 hover:text-red-500 transition-colors p-1">
+                            className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors p-1">
                             <Trash2 size={13} />
                           </button>
                         )}
@@ -128,7 +129,7 @@ export default function NoticeModal({ onClose }: { onClose: () => void }) {
                     )}
                   </div>
                   <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed whitespace-pre-wrap">{n.content}</p>
-                  <p className="text-10px text-gray-400 dark:text-gray-500 mt-2">
+                  <p className="text-10px text-gray-500 dark:text-gray-400 mt-2">
                     {format(new Date(n.createdAt), 'yyyy년 M월 d일', { locale: ko })}
                   </p>
                 </div>

@@ -3,7 +3,6 @@ import { ko } from 'date-fns/locale';
 import { Clock10, Plus } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { progressOf } from '../../lib/homeStats';
-import { usePendingDeleteIds } from '../../lib/pendingDelete';
 import { openQuickAdd } from '../../lib/quickAddStore';
 import { ddayLabel, todayKey } from '../../lib/timeLabel';
 import type { DDay, ScheduleItem, Todo } from '../../types';
@@ -25,13 +24,11 @@ export default function MobileDaySheet({ date, todos, schedules, ddays, holiday,
   onClose: () => void;
 }) {
   const { toggleSchedule } = useApp();
-  const hiddenIds = usePendingDeleteIds();
-  const visible = todos.filter(t => !hiddenIds.has(t.id));
-  const progress = progressOf(visible);
+  const progress = progressOf(todos);
   const day = parseISO(date);
   const isToday = date === todayKey();
   const dateLabel = format(day, 'M월 d일', { locale: ko });
-  const empty = visible.length === 0 && schedules.length === 0 && ddays.length === 0;
+  const empty = todos.length === 0 && schedules.length === 0 && ddays.length === 0;
   const sorted = [...schedules].sort((a, b) => Number(a.completed) - Number(b.completed) || (a.startTime ?? '').localeCompare(b.startTime ?? ''));
 
   return (
@@ -39,7 +36,7 @@ export default function MobileDaySheet({ date, todos, schedules, ddays, holiday,
       footer={
         <div className="flex items-center gap-2.5 px-4 pt-2.5 border-t border-gray-100 dark:border-gray-800">
           <button type="button" onClick={() => openQuickAdd({ date })}
-            className="flex-1 min-w-0 min-h-[48px] px-4 rounded-2xl bg-gray-100 dark:bg-gray-800 text-base text-left text-gray-400 dark:text-gray-500 truncate">
+            className="flex-1 min-w-0 min-h-[48px] px-4 rounded-2xl bg-gray-100 dark:bg-gray-800 text-base text-left text-gray-500 dark:text-gray-400 truncate">
             {dateLabel}에 추가
           </button>
           <button type="button" onClick={() => openQuickAdd({ date })} aria-label={`${dateLabel}에 추가`}
@@ -88,7 +85,7 @@ export default function MobileDaySheet({ date, todos, schedules, ddays, holiday,
               {sorted.map(s => <MobileScheduleRow key={s.id} schedule={s} dayKey={date} dim={s.completed} onOpen={() => onOpenSchedule(s)} onToggle={() => { void toggleSchedule(s.id); }} />)}
             </ul>
           )}
-          <MobileTodoList todos={visible} listDate={date} onEdit={onEditTodo} />
+          <MobileTodoList todos={todos} listDate={date} onEdit={onEditTodo} />
         </>
       )}
     </MobileSheet>

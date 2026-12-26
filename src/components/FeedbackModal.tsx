@@ -42,14 +42,14 @@ export default function FeedbackModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="modal-overlay" onClick={handleBackdrop}>
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="의견 보내기" className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex-shrink-0 px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <MessageSquareHeart size={17} className="text-leaf-600" />
             <h2 className="text-base font-bold text-gray-900 dark:text-white">의견 보내기</h2>
           </div>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={17} />
           </button>
         </div>
@@ -69,7 +69,7 @@ export default function FeedbackModal({ onClose }: { onClose: () => void }) {
           />
           <div className="flex items-center justify-between text-11px">
             <span className="text-red-500">{error}</span>
-            <span className="text-gray-400">{content.length}/{MAX_LENGTH}</span>
+            <span className="text-gray-500 dark:text-gray-400">{content.length}/{MAX_LENGTH}</span>
           </div>
         </div>
 

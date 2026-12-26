@@ -342,3 +342,115 @@ begin
   assert exists (select 1 from auth.users where id = '00000000-0000-0000-0000-0000000000f3'), '정식 계정은 오래돼도 지우면 안 됨';
   assert exists (select 1 from auth.users where id = '00000000-0000-0000-0000-0000000000f4'), '새 체험 계정은 남아야 함';
 end $$;
+
+-- 15) 알림 받을 주소: 알림 서비스 주소만 받고, 기기는 최근 10대까지
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$
+declare
+  ok boolean;
+  bad text;
+begin
+  perform public.register_push_subscription('https://fcm.googleapis.com/fcm/send/abc', 'k', 'a', 'Asia/Seoul', repeat('u', 900));
+  perform public.register_push_subscription('https://web.push.apple.com/QGk3', 'k', 'a', 'Asia/Seoul', 'ua');
+  perform public.register_push_subscription('https://updates.push.services.mozilla.com/wpush/v2/x', 'k', 'a', null, null);
+  perform public.register_push_subscription('https://wns2-par02p.notify.windows.com/w/?token=x', 'k', 'a', null, null);
+  assert (select count(*) from public.push_subscriptions) = 4, '알림 서비스 주소 4종은 등록돼야 함';
+  assert (select char_length(user_agent) from public.push_subscriptions where endpoint like 'https://fcm%') = 500, '기기 정보는 500자로 잘라 넣어야 함';
+
+  -- 알림 서비스가 아닌 주소, 주소를 속이는 여러 방법
+  foreach bad in array array[
+    'https://attacker.example/push',
+    'http://fcm.googleapis.com/fcm/send/abc',
+    'https://attacker.example#.push.apple.com/x',
+    'https://attacker.example/.notify.windows.com/x',
+    'https://fcm.googleapis.com.attacker.example/x',
+    'https://user@fcm.googleapis.com/x',
+    'https://fcm.googleapis.com:8443/x',
+    'https://169.254.169.254/latest/meta-data',
+    'https://fcm.googleapis.com/a b'
+  ] loop
+    ok := false;
+    begin perform public.register_push_subscription(bad, 'k', 'a', null, null); exception when others then ok := sqlerrm like 'moa_push_endpoint%'; end;
+    assert ok, '받으면 안 되는 주소: ' || bad;
+    ok := false;
+    begin
+      insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ('00000000-0000-0000-0000-00000000000b', bad, 'k', 'a');
+    exception when check_violation then ok := true;
+    end;
+    assert ok, '표에 직접 넣어도 막아야 함: ' || bad;
+  end loop;
+
+  -- 11대째부터는 가장 오래된 기기가 빠짐
+  for i in 1..9 loop
+    perform public.register_push_subscription('https://fcm.googleapis.com/fcm/send/dev' || i, 'k', 'a', null, null);
+  end loop;
+  assert (select count(*) from public.push_subscriptions) = 10, '기기는 10대까지만 남아야 함';
+  assert exists (select 1 from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/dev9'), '방금 등록한 기기는 남아야 함';
+
+  -- 테스트 알림 횟수 함수는 사용자가 부를 수 없고, 기록 표도 볼 수 없음
+  ok := false;
+  begin perform public.claim_push_test('00000000-0000-0000-0000-00000000000b'); exception when insufficient_privilege then ok := true; end;
+  assert ok, '사용자가 테스트 알림 횟수 함수를 부를 수 있으면 안 됨';
+end $$;
+reset role;
+
+-- 16) 테스트 알림: 10초에 한 번, 하루 30번
+do $$
+declare
+  b uuid := '00000000-0000-0000-0000-00000000000b';
+begin
+  assert public.claim_push_test(b) = 'ok', '첫 테스트 알림은 보내야 함';
+  assert public.claim_push_test(b) = 'wait', '바로 다시 누르면 기다리라고 해야 함';
+  update public.push_test_log set last_at = now() - interval '11 seconds' where user_id = b;
+  assert public.claim_push_test(b) = 'ok', '10초가 지나면 다시 보내야 함';
+  update public.push_test_log set last_at = now() - interval '1 minute', sent = 30 where user_id = b;
+  assert public.claim_push_test(b) = 'daily', '하루 30번을 넘기면 막아야 함';
+  update public.push_test_log set day = current_date - 1 where user_id = b;
+  assert public.claim_push_test(b) = 'ok', '날이 바뀌면 다시 보내야 함';
+  assert (select sent from public.push_test_log where user_id = b) = 1, '날이 바뀌면 횟수를 새로 셈';
+end $$;
+
+-- 17) 길이 제한이 없던 칸, 계정당 항목 수 상한
+do $$
+declare
+  b uuid := '00000000-0000-0000-0000-00000000000b';
+  ok boolean;
+begin
+  ok := false;
+  begin insert into public.todos (user_id, title, start_time) values (b, '긴 시간', repeat('1', 9)); exception when check_violation then ok := true; end;
+  assert ok, '9자 넘는 시간 값은 거절해야 함';
+  ok := false;
+  begin update public.user_settings set theme = repeat('x', 21) where user_id = b; exception when check_violation then ok := true; end;
+  assert ok, '긴 테마 값은 거절해야 함';
+  ok := false;
+  begin update public.user_settings set hidden_features = array(select 'f' || g from generate_series(1, 21) g) where user_id = b; exception when check_violation then ok := true; end;
+  assert ok, '숨긴 기능 21개는 거절해야 함';
+  ok := false;
+  begin insert into public.monthly_goals (user_id, month, title) values (b, repeat('2', 11), '목표'); exception when check_violation then ok := true; end;
+  assert ok, '긴 월 값은 거절해야 함';
+
+  -- 폴더는 계정당 200개: 한 번에 여러 개를 넣어도, 하나씩 넣어도 넘으면 거절 (다른 계정은 영향 없음)
+  delete from public.note_folders where user_id = b;
+  insert into public.note_folders (user_id, name) select b, '폴더 ' || g from generate_series(1, 200) g;
+  ok := false;
+  begin insert into public.note_folders (user_id, name) values (b, '201번째'); exception when others then ok := sqlerrm like 'moa_row_limit%'; end;
+  assert ok, '201번째 폴더는 거절해야 함';
+  assert (select count(*) from public.note_folders where user_id = b) = 200, '거절된 폴더가 남으면 안 됨';
+  insert into public.note_folders (user_id, name) values ('00000000-0000-0000-0000-0000000000f3', '다른 계정 폴더');
+end $$;
+
+-- 18) 알림 가져가기: 한 번에 정한 개수까지만, 나머지는 다음 차례에
+do $$
+declare
+  b uuid := '00000000-0000-0000-0000-00000000000b';
+  soon_at timestamp := (now() at time zone 'Asia/Seoul') + interval '5 minutes';
+  n integer;
+begin
+  insert into public.todos (user_id, title, sort_order, date, start_time, remind_minutes, time_zone)
+  select b, '몰린 알림 ' || g, 100 + g, soon_at::date, to_char(soon_at, 'HH24:MI'), 10, 'Asia/Seoul' from generate_series(1, 3) g;
+  select count(*) into n from public.claim_due_item_reminders(2) where item_title like '몰린 알림%';
+  assert n = 2, '한 번에 2개까지만 가져가야 함';
+  select count(*) into n from public.claim_due_item_reminders() where item_title like '몰린 알림%';
+  assert n = 1, '남은 1개는 다음 차례에 가져가야 함';
+end $$;

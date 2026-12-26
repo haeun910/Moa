@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import {
-  ChevronRight, ChevronLeft, LogOut, Moon, Sun, Monitor, Bell, BellRing, Tag, Info, FileDown, KeyRound, FileText, ShieldCheck, UserX,
+  ChevronRight, ChevronLeft, LogOut, Moon, Sun, Monitor, Bell, BellRing, Tag, Info, FileDown, FileUp, KeyRound, FileText, ShieldCheck, UserX,
   Download, CheckCircle2, BarChart3, Milestone, BookOpen, MessageSquareHeart, Inbox, SlidersHorizontal, ListTodo,
   UserRound, LifeBuoy, Smartphone, Wrench, Palette, House, ListFilter, CalendarDays, CalendarHeart, Timer, Archive, NotebookPen, LayoutGrid,
   UserPlus,
@@ -15,6 +15,7 @@ import { usePushNotifications } from '../hooks/usePushNotifications';
 import type { PushState } from '../hooks/usePushNotifications';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import DeleteAccountModal from '../components/DeleteAccountModal';
+import ImportBackupModal from '../components/ImportBackupModal';
 import UpgradeAccountModal from '../components/UpgradeAccountModal';
 import EndGuestModal from '../components/EndGuestModal';
 import GuestLoginModal from '../components/GuestLoginModal';
@@ -143,7 +144,7 @@ function Segmented<T extends string>({ options, value, onChange }: { options: { 
     <div className="p-3"><div role="radiogroup" className="grid gap-0.5 p-0.5 rounded-lg bg-gray-100 dark:bg-gray-800" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map(({ value: v, label, Icon }) => (
         <button key={v} onClick={() => onChange(v)} role="radio" aria-checked={value === v}
-          className={`flex items-center justify-center gap-1.5 h-8 rounded-md text-13px transition-all ${
+          className={`flex items-center justify-center gap-1.5 h-8 touch:h-10 rounded-md text-13px transition-all ${
             value === v
               ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-semibold shadow-sm'
               : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 font-medium'
@@ -162,7 +163,7 @@ const PUSH_DESC: Record<PushState, string> = {
   denied: '알림이 차단되어 있어요. 브라우저(앱) 설정에서 알림을 허용해주세요',
   unsupported: '이 브라우저는 알림을 지원하지 않아요',
   'ios-needs-install': '아이폰·아이패드는 홈 화면에 앱을 설치한 뒤 켤 수 있어요',
-  'not-configured': '알림 서버 설정이 아직 안 되어 있어요 (README 참고)',
+  'not-configured': '지금은 알림을 사용할 수 없어요',
 };
 
 // 알림 (웹 푸시): 할 일·일정 미리 알림, 타임박스 시작 알림 - 기기마다 따로 켜고 끔
@@ -198,10 +199,11 @@ function PushRows({ onEnabledChange }: { onEnabledChange: (on: boolean) => void 
 
 export default function SettingsPage() {
   const { settings, updateSettings, categories, isAdmin, setCurrentScreen, notices } = useApp();
-  const { user, signOut, isGuest } = useAuth();
+  const { user, signOut, isGuest, needsPassword } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showEndGuestModal, setShowEndGuestModal] = useState(false);
   const [showGuestLogin, setShowGuestLogin] = useState(false);
@@ -242,7 +244,8 @@ export default function SettingsPage() {
   async function handleSignOut() {
     if (unsent > 0 && !confirmSignOut) { setConfirmSignOut(true); return; }
     setSigningOut(true);
-    await signOut();
+    // 로그아웃되면 이 화면이 사라짐. 끝내 실패했을 때만 버튼을 다시 누를 수 있게 되돌림
+    try { await signOut(); } finally { setSigningOut(false); }
   }
 
   async function handleInstallClick() {
@@ -333,9 +336,9 @@ export default function SettingsPage() {
                         : [...settings.hiddenCategoryIds, cat.id],
                     })}
                     aria-pressed={!hidden}
-                    className={`flex items-center gap-1.5 h-8 px-3 rounded-full border text-13px font-medium transition-all ${
+                    className={`flex items-center gap-1.5 h-8 touch:h-10 px-3 rounded-full border text-13px font-medium transition-all ${
                       hidden
-                        ? 'border-dashed border-gray-300 dark:border-gray-700 text-gray-400 line-through'
+                        ? 'border-dashed border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 line-through'
                         : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 bg-white dark:bg-gray-900'
                     }`}>
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color, opacity: hidden ? 0.4 : 1 }} />
@@ -374,12 +377,16 @@ export default function SettingsPage() {
       <Row Icon={UserPlus} label="계정 만들기" desc="적어 둔 내용을 그대로 옮기고 다른 기기에서도 로그인" onClick={() => setShowUpgradeModal(true)} />
       <Row Icon={LogIn} label="기존 계정으로 로그인" desc="이미 모아 계정이 있다면 바로 로그인 (체험 내용은 지워져요)" onClick={() => setShowGuestLogin(true)} />
       <Row Icon={FileDown} label="데이터 내보내기" desc={exporting ? '서버에서 전체 데이터를 받는 중...' : '할 일 · 메모 등을 JSON 파일로 백업'} onClick={handleExport} chevron={false} />
+      <Row Icon={FileUp} label="데이터 가져오기" desc="내보낸 백업 파일에서 없는 항목만 추가" onClick={() => setShowImportModal(true)} />
       <Row Icon={LogOut} label="체험 끝내기" desc="체험 중에 적은 내용이 모두 지워져요" onClick={() => setShowEndGuestModal(true)} danger chevron={false} />
     </>
   ) : (
     <>
-      {hasEmailPassword && <Row Icon={KeyRound} label="비밀번호 변경" onClick={() => setShowPasswordModal(true)} />}
+      {hasEmailPassword && <Row Icon={KeyRound} label={needsPassword ? '비밀번호 정하기' : '비밀번호 변경'}
+        desc={needsPassword ? '아직 비밀번호가 없어요. 다른 기기에서 로그인하려면 정해 주세요' : undefined}
+        onClick={() => setShowPasswordModal(true)} />}
       <Row Icon={FileDown} label="데이터 내보내기" desc={exporting ? '서버에서 전체 데이터를 받는 중...' : '할 일 · 메모 등을 JSON 파일로 백업'} onClick={handleExport} chevron={false} />
+      <Row Icon={FileUp} label="데이터 가져오기" desc="내보낸 백업 파일에서 없는 항목만 추가" onClick={() => setShowImportModal(true)} />
       <Row Icon={LogOut} label={signingOut ? '로그아웃 중...' : confirmSignOut ? '그래도 로그아웃' : '로그아웃'}
         desc={confirmSignOut ? `저장 안 된 변경 ${unsent}개가 사라져요` : undefined}
         onClick={handleSignOut} danger={confirmSignOut} chevron={false} />
@@ -527,6 +534,7 @@ export default function SettingsPage() {
 
       {showPasswordModal && <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />}
       {showDeleteModal && <DeleteAccountModal onClose={() => setShowDeleteModal(false)} />}
+      {showImportModal && <ImportBackupModal onClose={() => setShowImportModal(false)} />}
       {showUpgradeModal && <UpgradeAccountModal onClose={() => setShowUpgradeModal(false)} onLogin={() => { setShowUpgradeModal(false); setShowGuestLogin(true); }} />}
       {showGuestLogin && <GuestLoginModal onClose={() => setShowGuestLogin(false)} onUpgrade={() => { setShowGuestLogin(false); setShowUpgradeModal(true); }} />}
       {showEndGuestModal && (

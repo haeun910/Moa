@@ -18,7 +18,7 @@ export default function TermsPage({ onBack }: { onBack?: () => void }) {
       </div>
 
       <div className="px-4 lg:px-8 pb-10 max-w-2xl mx-auto"><div className="rounded-xl surface px-5 sm:px-7 py-6 space-y-6 text-sm text-gray-600 dark:text-gray-400 leading-[1.75]">
-        <p className="text-xs text-gray-400 dark:text-gray-500">최종 수정일: 2026년 9월 8일</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">최종 수정일: 2026년 9월 8일</p>
 
         <section>
           <h2 className="text-15px font-semibold tracking-[-0.015em] text-gray-900 dark:text-gray-100 mb-1.5">제1조 (목적)</h2>
@@ -50,7 +50,7 @@ export default function TermsPage({ onBack }: { onBack?: () => void }) {
           <p>이 약관은 서비스 내 공지를 통해 변경될 수 있으며, 변경된 약관은 공지 시점부터 효력이 발생합니다.</p>
         </section>
 
-        <p className="text-xs text-gray-400 dark:text-gray-500 pt-2 border-t border-gray-100 dark:border-gray-800">
+        <p className="text-xs text-gray-500 dark:text-gray-400 pt-2 border-t border-gray-100 dark:border-gray-800">
           문의사항이 있으시면 설정 &gt; 도움 · 의견 &gt; 의견 보내기를 이용해 주세요.
         </p>
         </div>

@@ -40,7 +40,7 @@ export default function InstallPrompt() {
       </div>
       <div className="flex-1 min-w-0">
         <p className="font-semibold text-sm">앱으로 설치하기</p>
-        <p className="text-xs text-gray-400 mt-0.5">홈 화면에 추가하면 더 편리해요</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">홈 화면에 추가하면 더 편리해요</p>
       </div>
       <button onClick={install} className="bg-leaf-500 hover:bg-leaf-400 text-leaf-950 text-xs font-bold px-3 py-1.5 rounded-md transition-colors flex-shrink-0">
         설치
