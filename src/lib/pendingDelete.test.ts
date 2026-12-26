@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelDelete, flushPendingDeletes, leftoverDeleteWait, restoreLeftoverDelete, scheduleDelete, setPendingDeleteOwner, takeLeftoverDeletes } from './pendingDelete';
+import { cancelDelete, flushPendingDeletes, leftoverDeleteWait, scheduleDelete, setPendingDeleteOwner, settleLeftoverDelete, takeLeftoverDeletes } from './pendingDelete';
 
 describe('pendingDelete (되돌릴 수 있는 삭제)', () => {
   beforeEach(() => { vi.useFakeTimers(); });
@@ -84,9 +84,27 @@ describe('pendingDelete (되돌릴 수 있는 삭제)', () => {
       flushPendingDeletes();
       const left = takeLeftoverDeletes();
       expect(left.map(e => [e.kind, e.id])).toEqual([['goal', 'a']]);
-      expect(takeLeftoverDeletes()).toEqual([]); // 한 번 꺼내면 비워짐
-      restoreLeftoverDelete(left[0]); // 다시 실패하면 되돌려 놓고 다음에 또 시도
-      expect(takeLeftoverDeletes()).toHaveLength(1);
+      expect(takeLeftoverDeletes()).toEqual([]); // 지우는 중인 것은 또 꺼내지 않음
+      settleLeftoverDelete(left[0], false); // 다시 실패하면 다음에 또 시도
+      const again = takeLeftoverDeletes();
+      expect(again).toHaveLength(1);
+      settleLeftoverDelete(again[0], true);
+      expect(localStorage.getItem('moa-pending-deletes')).toBeNull();
+    });
+
+    it('꺼낸 삭제는 끝난 것이 확인될 때까지 적어 둔 채로 둠 (지우는 도중에 창이 닫혀도 다음에 다시 시도)', () => {
+      const now = Date.now();
+      localStorage.setItem('moa-pending-deletes', JSON.stringify([
+        { kind: 'todo', id: 'first', at: now - 60_000, tab: 'other' },
+        { kind: 'dday', id: 'second', at: now - 60_000, tab: 'other' },
+      ]));
+      const stored = () => JSON.parse(localStorage.getItem('moa-pending-deletes') ?? '[]').map((e: { id: string }) => e.id);
+      const [first, second] = takeLeftoverDeletes(now);
+      expect(stored()).toEqual(['first', 'second']); // 아직 아무것도 끝나지 않음
+      settleLeftoverDelete(first, true);
+      expect(stored()).toEqual(['second']); // 여기서 창이 닫혀도 두 번째는 남아 있음
+      settleLeftoverDelete(second, true);
+      expect(stored()).toEqual([]);
     });
 
     it('다른 창이 방금 적은 것은 건드리지 않고(되돌리기를 기다리는 중일 수 있음), 오래된 것만 꺼냄', () => {
@@ -96,7 +114,9 @@ describe('pendingDelete (되돌릴 수 있는 삭제)', () => {
         { kind: 'schedule', id: 'old', at: now - 60_000, tab: 'other' },
         { kind: 'weird', id: 'x', at: now - 60_000 },
       ]));
-      expect(takeLeftoverDeletes(now).map(e => e.id)).toEqual(['old']);
+      const due = takeLeftoverDeletes(now);
+      expect(due.map(e => e.id)).toEqual(['old']);
+      settleLeftoverDelete(due[0], true);
       expect(JSON.parse(localStorage.getItem('moa-pending-deletes') ?? '[]').map((e: { id: string }) => e.id)).toEqual(['fresh']);
     });
 
@@ -106,8 +126,10 @@ describe('pendingDelete (되돌릴 수 있는 삭제)', () => {
       expect(takeLeftoverDeletes(now)).toEqual([]);
       expect(leftoverDeleteWait(now)).toBe(11_000);
       expect(leftoverDeleteWait(now + 11_000)).toBeNull();
-      expect(takeLeftoverDeletes(now + 11_000).map(e => e.id)).toEqual(['fresh']);
+      const due = takeLeftoverDeletes(now + 11_000);
+      expect(due.map(e => e.id)).toEqual(['fresh']);
       expect(leftoverDeleteWait(now + 11_000)).toBeNull();
+      settleLeftoverDelete(due[0], true);
     });
 
     it('적어 둔 삭제는 그것을 적은 계정으로 들어와 있을 때만 꺼냄', () => {
@@ -124,7 +146,9 @@ describe('pendingDelete (되돌릴 수 있는 삭제)', () => {
 
       // 원래 계정이 돌아오면 마저 지움
       setPendingDeleteOwner('user-a');
-      expect(takeLeftoverDeletes().map(e => e.id)).toEqual(['mine']);
+      const due = takeLeftoverDeletes();
+      expect(due.map(e => e.id)).toEqual(['mine']);
+      settleLeftoverDelete(due[0], true);
       setPendingDeleteOwner(null);
     });
 

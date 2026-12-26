@@ -34,6 +34,13 @@ describe('빠른 추가에서 쓰다 만 것', () => {
     expect(readQuickAddDraft()).toBeNull();
   });
 
+  it('추가를 마치고 닫을 때는 비움 (다음에 열 때 방금 추가한 것이 또 채워지지 않게)', () => {
+    saveQuickAddDraft(draft());
+    expect(readQuickAddDraft()).not.toBeNull();
+    saveQuickAddDraft(null);
+    expect(readQuickAddDraft()).toBeNull();
+  });
+
   it('고르던 종류와 날짜는 + 버튼이나 처음과 같은 길로 다시 열었을 때만 이어서 씀', () => {
     const d = draft();
     expect(resumesQuickAddForm(d, requestFor({}))).toBe(true); // + 버튼

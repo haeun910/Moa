@@ -460,17 +460,19 @@ try {
       const box = await el.boundingBox();
       const cdp = await context.newCDPSession(page);
       const x = box.x + box.width / 2, y = box.y + 20;
+      // 오늘이 주의 맨 오른쪽 칸(토요일)이면 오른쪽에는 요일이 없으므로 왼쪽으로 끎
+      const dir = x > page.viewportSize().width / 2 ? -1 : 1;
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       await page.waitForTimeout(600); // 꾹 누르기
       for (let i = 1; i <= 12; i++) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + i * 9, y }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dir * i * 9, y }] });
         await page.waitForTimeout(30);
       }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       for (let i = 0; i < 20 && patches.length === 0; i++) await page.waitForTimeout(100);
       const moved = patches.map(p => JSON.parse(p)).find(p => p.start_at && p.start_at !== block.start_at);
       if (!moved) throw new Error(`옮긴 위치가 저장되지 않음 (${patches.join(' / ') || '요청 없음'})`);
-      if (new Date(moved.start_at).getTime() - new Date(block.start_at).getTime() < 20 * 3600 * 1000) throw new Error(`다른 날로 옮겨지지 않음: ${moved.start_at}`);
+      if (Math.abs(new Date(moved.start_at).getTime() - new Date(block.start_at).getTime()) < 20 * 3600 * 1000) throw new Error(`다른 날로 옮겨지지 않음: ${moved.start_at}`);
       console.log('✅ 태블릿 타임박스: 꾹 눌러 다른 요일로 끌어 놓으면 저장됨');
     } catch (e) {
       fail(`태블릿 타임박스 요일 넘겨 끌기 (${e.message})`);
@@ -1054,6 +1056,13 @@ try {
 
     // (다) 폰 빠른 추가: D-Day 로 바꾸고 쓰다가 닫아도, + 로 다시 열면 종류와 글이 그대로
     const phone = await loggedInContext({ viewport: { width: 390, height: 844 } });
+    const ddayPosts = [];
+    await phone.page.route(`${SUPABASE}/rest/v1/ddays**`, route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const row = { id: 'dd-new', user_id: USER_ID, plan: null, created_at: new Date().toISOString(), ...JSON.parse(route.request().postData() ?? '{}') };
+      ddayPosts.push(row);
+      return route.fulfill({ json: (route.request().headers()['accept'] ?? '').includes('vnd.pgrst.object') ? row : [row] });
+    });
     await phone.page.goto(BASE);
     try {
       const page = phone.page;
@@ -1068,7 +1077,19 @@ try {
       await input.waitFor({ timeout: 3000 });
       if (await input.inputValue() !== '자격증 시험') throw new Error(`다시 열었을 때 글: ${await input.inputValue()}`);
       if (await page.getByRole('tab', { name: 'D-Day' }).getAttribute('aria-selected') !== 'true') throw new Error('다시 열었을 때 종류가 D-Day 가 아님');
-      console.log('✅ 비밀번호가 없는 계정은 현재 비밀번호 없이 처음 정하고, 보통 계정은 재설정 메일을 받을 수 있음. 빠른 추가는 닫았다 열어도 고르던 종류와 글이 남음');
+
+      // 준비 계획과 함께 추가하면 준비 계획 화면으로 넘어가며 닫힘. 방금 추가한 글이 남아 다음에 또 채워지면 안 됨
+      await page.getByText('준비 계획도 같이 세우기').click();
+      await page.getByRole('dialog', { name: '빠른 추가' }).getByRole('button', { name: '추가', exact: true }).click();
+      await input.waitFor({ state: 'detached', timeout: 5000 });
+      if (ddayPosts.length !== 1) throw new Error(`D-Day 추가 요청: ${ddayPosts.length}번`);
+      // 준비 계획 화면에는 + 버튼이 없으므로 홈으로 돌아가서 다시 엶
+      await page.getByRole('navigation', { name: '주요 메뉴' }).last().getByRole('button', { name: '홈', exact: true }).click();
+      await fab.click({ timeout: 5000 });
+      const reopened = page.getByRole('dialog', { name: '빠른 추가' }).locator('input[type="text"], input:not([type])').first();
+      await reopened.waitFor({ timeout: 3000 });
+      if (await reopened.inputValue() !== '') throw new Error(`추가를 마친 뒤 다시 열었는데 글이 남아 있음: ${await reopened.inputValue()}`);
+      console.log('✅ 비밀번호가 없는 계정은 현재 비밀번호 없이 처음 정하고, 보통 계정은 재설정 메일을 받을 수 있음. 빠른 추가는 닫았다 열어도 고르던 종류와 글이 남고, 추가를 마치면 비워짐');
     } catch (e) {
       fail(`빠른 추가 이어 쓰기 (${e.message})`);
     }
@@ -1101,6 +1122,21 @@ try {
       await page.goBack();
       await page.getByRole('button', { name: '새 메모' }).first().waitFor({ timeout: 3000 });
       if (!page.url().startsWith(BASE)) throw new Error('뒤로 가기에 앱 밖으로 나감');
+
+      // 앞으로 가기는 화면을 바꾸지 않고, 쓰고 남은 기록 칸에 올라서지도 않음 (올라서면 다음 뒤로 가기 한 번이 헛돎)
+      await page.goForward().catch(() => {});
+      await page.waitForTimeout(300);
+      await page.getByRole('button', { name: '새 메모' }).first().waitFor({ timeout: 3000 });
+      await page.goBack(); // 달력
+      await page.waitForTimeout(300); // 남은 화면 기록의 문지기 칸이 다시 끼워진 뒤에 누름 (사람이 누르는 속도)
+      await page.goBack(); // 홈 (더 돌아갈 화면이 없음)
+      await page.waitForTimeout(300);
+      await page.goForward().catch(() => {});
+      await page.waitForTimeout(400);
+      if (await page.evaluate(() => !!window.history.state?.moaLayer)) throw new Error('앞으로 가기를 누른 뒤 쓰고 남은 기록 칸에 올라서 있음');
+      if (!page.url().startsWith(BASE)) throw new Error('앞으로 가기에 앱 밖으로 나감');
+      await nav.getByRole('button', { name: '메모', exact: true }).click();
+      await page.getByRole('button', { name: '새 메모' }).first().waitFor({ timeout: 5000 });
 
       await page.getByRole('button', { name: '새 메모' }).first().click();
       const area = page.locator('textarea').last();
