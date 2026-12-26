@@ -331,3 +331,6 @@ $$;
 
 revoke all on function public.claim_due_item_reminders(integer) from public, anon, authenticated;
 grant execute on function public.claim_due_item_reminders(integer) to service_role;
+
+-- 바뀐 함수(인자가 생긴 claim_due_*)와 새 함수를 API 가 바로 알아보도록 스키마를 새로 읽게 함
+notify pgrst, 'reload schema';

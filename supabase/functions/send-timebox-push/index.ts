@@ -193,20 +193,57 @@ async function send(sub: Subscription, payload: PushPayload, retryUntil: number)
   }
 }
 
+// 보낼 것 하나: 어느 알림(표와 id)의 것인지 함께 둠. 시간 한도로 시작하지 못한 알림을 다시 대기시킬 때 씀
+type ReminderTable = 'timeblocks' | 'todos' | 'schedules';
+interface SendJob {
+  table: ReminderTable;
+  id: string;
+  run: () => Promise<boolean>;
+}
+
 // 한꺼번에 너무 많이 보내지 않도록 동시에 보내는 수를 제한
 const SEND_CONCURRENCY = 25;
-// stopAt 이 지나면 남은 일은 시작하지 않고 끝냄: 실행 시간 한도에 걸려 중간에 끊기면 무엇을 못 보냈는지도 남지 않음
-async function runPool(jobs: (() => Promise<boolean>)[], stopAt: number): Promise<{ sent: number; skipped: number }> {
+// stopAt 이 지나면 남은 일은 시작하지 않고 끝냄: 실행 시간 한도에 걸려 중간에 끊기면 무엇을 못 보냈는지도 남지 않음.
+// started = 시작한 일의 수 (jobs 의 앞에서부터 차례로 시작하므로, 그 뒤쪽은 시작하지 못한 것)
+async function runPool(jobs: SendJob[], stopAt: number): Promise<{ sent: number; started: number }> {
   let next = 0;
   let sent = 0;
   async function worker() {
     while (next < jobs.length && Date.now() < stopAt) {
       const job = jobs[next++];
-      if (await job()) sent++;
+      if (await job.run()) sent++;
     }
   }
   await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, jobs.length) }, worker));
-  return { sent, skipped: jobs.length - next };
+  return { sent, started: next };
+}
+
+// 시간 한도 때문에 한 기기에도 보내기를 시작하지 못한 알림은 "보냄" 표시를 지워 다음 실행(1분 뒤)이 다시 가져가게 함.
+// 가져오는 순간 "보냄"으로 표시되므로, 그대로 두면 그 알림은 영영 가지 않음.
+// 일부 기기에 이미 보내기 시작한 알림은 그대로 둠 (다시 대기시키면 받은 기기에 한 번 더 감).
+// 알림 시각에서 10분이 지나면 대상에서 빠지므로 끝없이 되풀이되지는 않음
+const REQUEUE_CHUNK = 100;
+async function requeueUnstarted(jobs: SendJob[], started: number): Promise<number> {
+  const key = (job: SendJob) => `${job.table}:${job.id}`;
+  const begun = new Set(jobs.slice(0, started).map(key));
+  const idsByTable = new Map<ReminderTable, Set<string>>();
+  for (const job of jobs.slice(started)) {
+    if (begun.has(key(job))) continue;
+    const ids = idsByTable.get(job.table);
+    if (ids) ids.add(job.id);
+    else idsByTable.set(job.table, new Set([job.id]));
+  }
+  let requeued = 0;
+  for (const [table, idSet] of idsByTable) {
+    const ids = [...idSet];
+    for (let i = 0; i < ids.length; i += REQUEUE_CHUNK) {
+      const chunk = ids.slice(i, i + REQUEUE_CHUNK);
+      const { error } = await admin.from(table).update({ notified_at: null }).in('id', chunk);
+      if (error) console.error(`requeue failed (${table})`, error.message);
+      else requeued += chunk.length;
+    }
+  }
+  return requeued;
 }
 
 async function fetchSubscriptions(userIds: string[]): Promise<Subscription[]> {
@@ -254,7 +291,8 @@ async function claimDueItems(): Promise<DueItem[]> {
 // 다음 실행(1분 뒤)과 겹치지 않게 40초가 지나면 새 묶음을 가져오지 않고, 남은 알림은 다음 실행이 이어서 보냄 (10분 안의 알림은 계속 대상)
 const CLAIM_BATCH = 200;
 const RUN_BUDGET_MS = 40_000;
-// 그래도 이 시간을 넘기면 남은 것을 보내지 않고 끝냄 (Edge Function 실행 시간 한도 150초보다 앞). 못 보낸 수를 기록으로 남김
+// 그래도 이 시간을 넘기면 남은 것을 보내지 않고 끝냄 (Edge Function 실행 시간 한도 150초보다 앞). 못 보낸 수를 기록으로 남기고,
+// 시작하지 못한 알림은 다음 실행이 다시 가져가도록 되돌려 놓음 (requeueUnstarted)
 const HARD_STOP_MS = 100_000;
 
 async function runDueReminders() {
@@ -262,6 +300,7 @@ async function runDueReminders() {
   const retryUntil = startedAt + RUN_BUDGET_MS;
   let due = 0;
   let sent = 0;
+  let requeued = 0;
   for (;;) {
     const [blocks, items] = await Promise.all([claimDueBlocks(), claimDueItems()]);
     if (blocks.length === 0 && items.length === 0) break;
@@ -274,18 +313,23 @@ async function runDueReminders() {
       if (list) list.push(sub);
       else byUser.set(sub.user_id, [sub]);
     }
-    const jobs: (() => Promise<boolean>)[] = [];
+    const jobs: SendJob[] = [];
     for (const block of blocks) {
-      for (const sub of byUser.get(block.owner_id) ?? []) jobs.push(() => send(sub, buildPayload(block, sub.time_zone), retryUntil));
+      for (const sub of byUser.get(block.owner_id) ?? []) {
+        jobs.push({ table: 'timeblocks', id: block.block_id, run: () => send(sub, buildPayload(block, sub.time_zone), retryUntil) });
+      }
     }
     for (const item of items) {
       const payload = buildItemPayload(item);
-      for (const sub of byUser.get(item.owner_id) ?? []) jobs.push(() => send(sub, payload, retryUntil));
+      const table: ReminderTable = item.item_kind === 'schedule' ? 'schedules' : 'todos';
+      for (const sub of byUser.get(item.owner_id) ?? []) jobs.push({ table, id: item.item_id, run: () => send(sub, payload, retryUntil) });
     }
     const result = await runPool(jobs, startedAt + HARD_STOP_MS);
     sent += result.sent;
-    if (result.skipped > 0) {
-      console.error(`push run stopped at the time limit: ${result.skipped} of ${jobs.length} sends in this batch were not attempted`);
+    if (result.started < jobs.length) {
+      const back = await requeueUnstarted(jobs, result.started);
+      requeued += back;
+      console.error(`push run stopped at the time limit: ${jobs.length - result.started} of ${jobs.length} sends in this batch were not attempted, ${back} reminders put back for the next run`);
       break;
     }
 
@@ -293,7 +337,7 @@ async function runDueReminders() {
     const full = blocks.length >= CLAIM_BATCH || items.length >= CLAIM_BATCH;
     if (!full || Date.now() - startedAt > RUN_BUDGET_MS) break;
   }
-  return { due, sent };
+  return { due, sent, requeued };
 }
 
 async function runTest(req: Request) {
