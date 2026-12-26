@@ -68,8 +68,8 @@ export function setQuickAddOwner(userId: string | null) {
   owner = userId;
 }
 
-export function saveQuickAddDraft(next: QuickAddDraft) {
-  draft = next.title.trim() || next.notes.trim() ? next : null;
+export function saveQuickAddDraft(next: QuickAddDraft | null) {
+  draft = next && (next.title.trim() || next.notes.trim()) ? next : null;
   draftOwner = owner;
 }
 

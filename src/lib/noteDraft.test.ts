@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dropNoteDraft, dropNoteDraftFor, keepNoteDraft, noteDraftAction, readNoteDraft } from './noteDraft';
+import { dropNoteDraft, dropNoteDraftFor, keepNoteDraft, noteDraftAction, readNoteDraft, noteSignature, rememberNoteContent } from './noteDraft';
 import type { NoteDraft } from './noteDraft';
 
 const AT = Date.parse('2026-12-24T05:00:00Z');
@@ -19,6 +19,28 @@ describe('noteDraftAction', () => {
   });
   it('시계가 조금 어긋난 정도(2분 안)면 방금 쓴 글을 살림', () => {
     expect(noteDraftAction(draft(), [note({ updatedAt: iso(AT + 60_000) })])).toEqual({ kind: 'update', id: 'n1' });
+  });
+  it('편집기가 알던 내용이 서버에 그대로면 마저 저장 (시계와 상관없음)', () => {
+    const known = [noteSignature('회의', '안건 1')];
+    expect(noteDraftAction(draft({ known }), [note({ updatedAt: iso(AT + 10 * 60_000) })])).toEqual({ kind: 'update', id: 'n1' });
+  });
+  it('적어 둔 직후(2분 안)에 다른 기기에서 고친 메모도 덮어쓰지 않음', () => {
+    const known = [noteSignature('회의', '안건 1')];
+    expect(noteDraftAction(draft({ known }), [note({ content: '다른 기기에서 고침', updatedAt: iso(AT + 30_000) })])).toEqual({ kind: 'none' });
+  });
+  it('먼저 보낸 저장이 뒤늦게 닿은 것은 다른 기기가 고친 것으로 보지 않음', () => {
+    const known: string[] = [];
+    rememberNoteContent(known, '회의', '안건 1');
+    rememberNoteContent(known, '회의', '안건 1\n안'); // 떠나기 전에 보냈던 중간 내용
+    expect(noteDraftAction(draft({ known }), [note({ content: '안건 1\n안', updatedAt: iso(AT + 1_000) })])).toEqual({ kind: 'update', id: 'n1' });
+  });
+  it('기억하는 내용은 가장 최근 20개까지', () => {
+    const known: string[] = [];
+    for (let i = 0; i < 25; i++) rememberNoteContent(known, '회의', `안건 ${i}`);
+    expect(known).toHaveLength(20);
+    expect(known).toContain(noteSignature('회의', '안건 24'));
+    expect(known).not.toContain(noteSignature('회의', '안건 0'));
+    expect(noteSignature('ab', 'c')).not.toBe(noteSignature('a', 'bc'));
   });
   it('그사이 지워진 메모는 되살리지 않음', () => {
     expect(noteDraftAction(draft(), [])).toEqual({ kind: 'none' });
@@ -55,6 +77,12 @@ describe('적어 두기', () => {
     expect(readNoteDraft('u2')).toBeNull();
     dropNoteDraft();
     expect(readNoteDraft('u1')).toBeNull();
+  });
+  it('알고 있던 내용 표시도 함께 적어 두고 읽음 (예전에 적어 둔 것에는 없음)', () => {
+    keepNoteDraft(draft({ known: ['2.4.abc'] }));
+    expect(readNoteDraft('u1')?.known).toEqual(['2.4.abc']);
+    keepNoteDraft(draft());
+    expect(readNoteDraft('u1')?.known).toBeUndefined();
   });
   it('저장이 끝난 메모와 같은 것만 지움 (다른 메모가 적어 둔 것, 그사이 더 쓴 것은 남김)', () => {
     keepNoteDraft(draft({ id: 'n2', title: '둘째', content: '쓰는 중' }));
