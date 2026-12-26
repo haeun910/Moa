@@ -21,9 +21,9 @@ function Kpi({ label, value, unit = '명', sub }: { label: string; value: number
       <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{label}</p>
       <p className="mt-1 text-2xl font-bold tracking-tight text-gray-900 dark:text-white tabular-nums">
         {typeof value === 'number' ? num(value) : value}
-        <span className="ml-0.5 text-sm font-semibold text-gray-400">{unit}</span>
+        <span className="ml-0.5 text-sm font-semibold text-gray-500 dark:text-gray-400">{unit}</span>
       </p>
-      {sub && <p className="mt-0.5 text-11px text-gray-400 dark:text-gray-500 leading-snug">{sub}</p>}
+      {sub && <p className="mt-0.5 text-11px text-gray-500 dark:text-gray-400 leading-snug">{sub}</p>}
     </div>
   );
 }
@@ -34,7 +34,7 @@ function Section({ title, hint, right, children }: { title: string; hint?: strin
       <div className="flex items-end justify-between gap-3 mb-2.5">
         <div className="min-w-0">
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h3>
-          {hint && <p className="text-11px text-gray-400 dark:text-gray-500 mt-0.5">{hint}</p>}
+          {hint && <p className="text-11px text-gray-500 dark:text-gray-400 mt-0.5">{hint}</p>}
         </div>
         {right}
       </div>
@@ -101,7 +101,7 @@ function TrendChart({ daily }: { daily: AdminDailyStat[] }) {
             })}
           </div>
         </div>
-        <div className="flex justify-between mt-1.5 text-10.5px text-gray-400 tabular-nums">
+        <div className="flex justify-between mt-1.5 text-10.5px text-gray-500 dark:text-gray-400 tabular-nums">
           <span>{dayLabel(daily[0].day)}</span>
           <span>{dayLabel(daily[7].day)}</span>
           <span className="font-semibold text-gray-600 dark:text-gray-300">오늘</span>
@@ -135,7 +135,7 @@ function FeatureBars({ features, mau }: { features: AdminFeatureUsage; mau: numb
                 <div className="h-full rounded-full bg-leaf-500 transition-[width] duration-500" style={{ width: `${p}%` }} />
               </div>
               <span className="w-[84px] flex-shrink-0 text-right text-xs tabular-nums text-gray-900 dark:text-white font-semibold">
-                {num(v)}명 <span className="font-normal text-gray-400">{p}%</span>
+                {num(v)}명 <span className="font-normal text-gray-500 dark:text-gray-400">{p}%</span>
               </span>
             </div>
           );
@@ -176,18 +176,18 @@ function V2View({ s }: { s: AdminStats }) {
       <div className="grid sm:grid-cols-2 gap-5">
         <Section title="회원">
           <div className="rounded-xl border border-gray-200 dark:border-gray-800 px-3.5 divide-y divide-gray-100 dark:divide-gray-800">
-            <Row label="구글로 가입">{num(google)}명 <span className="font-normal text-gray-400">{pct(google, registered)}%</span></Row>
-            <Row label="이메일로 가입">{num(registered - google)}명 <span className="font-normal text-gray-400">{pct(registered - google, registered)}%</span></Row>
+            <Row label="구글로 가입">{num(google)}명 <span className="font-normal text-gray-500 dark:text-gray-400">{pct(google, registered)}%</span></Row>
+            <Row label="이메일로 가입">{num(registered - google)}명 <span className="font-normal text-gray-500 dark:text-gray-400">{pct(registered - google, registered)}%</span></Row>
             <Row label="최근 30일 가입">{num(s.newUsers30d)}명</Row>
             <Row label="지난주 가입자 재방문">
               {retention}
-              {!!s.cohortSize && <span className="font-normal text-gray-400"> {num(s.cohortRetained)}/{num(s.cohortSize)}명</span>}
+              {!!s.cohortSize && <span className="font-normal text-gray-500 dark:text-gray-400"> {num(s.cohortRetained)}/{num(s.cohortSize)}명</span>}
             </Row>
           </div>
         </Section>
         <Section title="누적 기록">
           <div className="rounded-xl border border-gray-200 dark:border-gray-800 px-3.5 divide-y divide-gray-100 dark:divide-gray-800">
-            <Row label="할 일">{num(s.totalTodos)}개 <span className="font-normal text-gray-400">완료 {completion}%</span></Row>
+            <Row label="할 일">{num(s.totalTodos)}개 <span className="font-normal text-gray-500 dark:text-gray-400">완료 {completion}%</span></Row>
             <Row label="일정 · 타임박스">{num(s.totalSchedules)} · {num(s.totalTimeblocks)}개</Row>
             <Row label="메모 · D-Day">{num(s.totalNotes)} · {num(s.totalDdays)}개</Row>
             <Row label="카테고리">{num(s.totalCategories)}개</Row>
@@ -197,12 +197,12 @@ function V2View({ s }: { s: AdminStats }) {
 
       <Section title="그 밖에">
         <div className="rounded-xl border border-gray-200 dark:border-gray-800 px-3.5 divide-y divide-gray-100 dark:divide-gray-800">
-          <Row label="받은 의견">{num(s.feedbackTotal)}개 <span className="font-normal text-gray-400">최근 7일 {num(s.feedback7d)}개</span></Row>
+          <Row label="받은 의견">{num(s.feedbackTotal)}개 <span className="font-normal text-gray-500 dark:text-gray-400">최근 7일 {num(s.feedback7d)}개</span></Row>
           <Row label="푸시 알림을 켠 사용자">{num(s.pushUsers)}명</Row>
           <Row label="메뉴에서 숨긴 사용자">
-            <span className="font-normal text-gray-400">타임박스</span> {num(s.hiddenFeatures?.timebox)}
-            <span className="font-normal text-gray-400"> · 저장소</span> {num(s.hiddenFeatures?.all)}
-            <span className="font-normal text-gray-400"> · 메모</span> {num(s.hiddenFeatures?.notes)}
+            <span className="font-normal text-gray-500 dark:text-gray-400">타임박스</span> {num(s.hiddenFeatures?.timebox)}
+            <span className="font-normal text-gray-500 dark:text-gray-400"> · 저장소</span> {num(s.hiddenFeatures?.all)}
+            <span className="font-normal text-gray-500 dark:text-gray-400"> · 메모</span> {num(s.hiddenFeatures?.notes)}
           </Row>
         </div>
       </Section>
@@ -225,7 +225,7 @@ function LegacyView({ s }: { s: AdminStats }) {
       </div>
       <Section title="누적 기록">
         <div className="rounded-xl border border-gray-200 dark:border-gray-800 px-3.5 divide-y divide-gray-100 dark:divide-gray-800">
-          <Row label="할 일">{num(s.totalTodos)}개 <span className="font-normal text-gray-400">완료 {pct(s.completedTodos, s.totalTodos)}%</span></Row>
+          <Row label="할 일">{num(s.totalTodos)}개 <span className="font-normal text-gray-500 dark:text-gray-400">완료 {pct(s.completedTodos, s.totalTodos)}%</span></Row>
           <Row label="메모">{num(s.totalNotes)}개</Row>
           <Row label="카테고리">{num(s.totalCategories)}개</Row>
         </div>
@@ -267,7 +267,7 @@ export default function AdminStatsModal({ onClose }: { onClose: () => void }) {
         <div className="flex-shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <div className="min-w-0">
             <h2 id="admin-stats-title" className="text-lg font-bold text-gray-900 dark:text-white">관리자 통계</h2>
-            <p className="text-11px text-gray-400 dark:text-gray-500 mt-0.5">
+            <p className="text-11px text-gray-500 dark:text-gray-400 mt-0.5">
               한국 시간 기준{loadedAt && ` · ${loadedAt.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}에 불러옴`}
             </p>
           </div>
@@ -281,7 +281,7 @@ export default function AdminStatsModal({ onClose }: { onClose: () => void }) {
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-6">
           {loading && !stats && (
-            <p className="text-center text-sm text-gray-400 py-10">불러오는 중...</p>
+            <p className="text-center text-sm text-gray-500 dark:text-gray-400 py-10">불러오는 중...</p>
           )}
 
           {!loading && error && (
@@ -294,7 +294,7 @@ export default function AdminStatsModal({ onClose }: { onClose: () => void }) {
           {stats && !error && (
             <>
               {stats.version && stats.version >= 2 ? <V2View s={stats} /> : <LegacyView s={stats} />}
-              <p className="text-11px text-gray-400 dark:text-gray-500 text-center">
+              <p className="text-11px text-gray-500 dark:text-gray-400 text-center">
                 집계된 숫자만 보여요. 다른 사용자의 이메일이나 기록 내용은 표시되지 않아요.
                 <br />
                 사용자 = 할 일·일정·타임박스·메모·D-Day·목표를 남기거나 고친 사람

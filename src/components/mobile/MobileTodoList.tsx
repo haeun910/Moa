@@ -10,10 +10,10 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import { useApp } from '../../context/AppContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { cancelDelete, scheduleDelete, usePendingDeleteIds } from '../../lib/pendingDelete';
 import { shortDateLabel, todayKey, tomorrowKey } from '../../lib/timeLabel';
 import { timeRangeLabel } from '../../lib/timeRange';
-import { dismissToast, showToast } from '../../lib/toast';
+import { showToast } from '../../lib/toast';
+import { deleteWithUndo, shortTitle as short } from '../../lib/undoableDelete';
 import type { Category, Todo } from '../../types';
 import MiniMonthPicker from './MiniMonthPicker';
 import MobileSheet from './MobileSheet';
@@ -22,10 +22,6 @@ const ACTIONS_WIDTH = 168; // 왼쪽으로 밀면 드러나는 버튼 두 개 (8
 const COMPLETE_AT = 72; // 오른쪽으로 이만큼 밀고 떼면 완료
 const REVEAL_AT = 64; // 왼쪽으로 이만큼 밀고 떼면 버튼이 열림
 const LONG_PRESS_MS = 450;
-
-function short(title: string) {
-  return title.length > 14 ? `${title.slice(0, 14)}…` : title;
-}
 
 interface Props {
   todos: Todo[];
@@ -36,10 +32,8 @@ interface Props {
 
 // 폰 화면의 할 일 목록 (카드 없이 납작한 줄).
 // 오른쪽으로 밀면 완료, 왼쪽으로 밀면 내일로·삭제, 길게 누르면 여러 개 고르기
-export default function MobileTodoList({ todos: input, listDate, onEdit, onSelectingChange }: Props) {
+export default function MobileTodoList({ todos, listDate, onEdit, onSelectingChange }: Props) {
   const { todos: allTodos, categories, settings, toggleTodo, updateTodo, deleteTodo, deleteTodos, deleteTodoSeries, moveTodoDates, reorderTodos } = useApp();
-  const hiddenIds = usePendingDeleteIds();
-  const todos = input.filter(t => !hiddenIds.has(t.id));
   const categoryById = new Map(categories.map(c => [c.id, c]));
   const today = todayKey();
   const tomorrow = tomorrowKey();
@@ -114,17 +108,7 @@ export default function MobileTodoList({ todos: input, listDate, onEdit, onSelec
   }
 
   function softDelete(todo: Todo) {
-    // 다른 앱으로 넘어가면 5초를 기다리지 않고 바로 지우므로, 그때는 되돌리기 알림도 같이 닫음
-    // (남겨 두면 눌러도 아무 일이 없는 되돌리기 버튼이 됨)
-    let toastId: number | null = null;
-    scheduleDelete(todo.id, () => {
-      if (toastId !== null) dismissToast(toastId);
-      void deleteTodo(todo.id);
-    });
-    toastId = showToast(`'${short(todo.title)}'을(를) 삭제했어요`, 'info', 5000, {
-      label: '되돌리기',
-      onClick: () => { if (!cancelDelete(todo.id)) showToast('이미 삭제되어 되돌릴 수 없어요', 'info'); },
-    });
+    deleteWithUndo('todo', todo.id, todo.title, () => deleteTodo(todo.id));
   }
 
   function seriesOf(todo: Todo) {
@@ -309,8 +293,8 @@ function CheckCircle({ todo, selected }: { todo: Todo; selected?: boolean }) {
     // 완료 체크는 둥근 네모, 고르기 표시는 동그라미
     <span className={`w-6 h-6 ${selected === undefined ? 'rounded-lg' : 'rounded-full'} border-2 flex items-center justify-center transition-colors ${
       filled ? 'bg-leaf-600 border-leaf-600 text-white'
-        : selected === undefined && todo.skipped ? 'bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600 text-gray-400'
-        : 'border-gray-300 dark:border-gray-600'}`}>
+        : selected === undefined && todo.skipped ? 'bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600 text-gray-500 dark:text-gray-400'
+        : 'border-gray-400 dark:border-gray-500'}`}>
       {filled ? <Check size={14} strokeWidth={3.2} /> : selected === undefined && todo.skipped ? <Minus size={14} strokeWidth={3} /> : null}
     </span>
   );
@@ -324,7 +308,7 @@ function RowText({ todo, category }: { todo: Todo; category?: Category }) {
   return (
     <>
       <span className="flex-1 min-w-0 py-2">
-        <span className={`block text-base leading-snug line-clamp-2 break-words ${done ? 'line-through decoration-gray-300 dark:decoration-gray-600 text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>
+        <span className={`block text-base leading-snug line-clamp-2 break-words ${done ? 'line-through decoration-gray-300 dark:decoration-gray-600 text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>
           {todo.title}
           {todo.skipped && <span className="ml-1.5 align-middle inline-flex items-center h-5 px-1.5 rounded text-11px font-semibold no-underline text-gray-500 bg-gray-100 dark:bg-gray-800 dark:text-gray-400">안 함</span>}
         </span>
@@ -333,7 +317,7 @@ function RowText({ todo, category }: { todo: Todo; category?: Category }) {
         )}
       </span>
       {todo.startTime && (
-        <span className={`flex-shrink-0 text-13px font-semibold tabular-nums ${done ? 'text-gray-400 dark:text-gray-500' : 'text-leaf-600 dark:text-leaf-400'}`}>{timeRangeLabel(todo.startTime, todo.endTime)}</span>
+        <span className={`flex-shrink-0 text-13px font-semibold tabular-nums ${done ? 'text-gray-500 dark:text-gray-400' : 'text-leaf-600 dark:text-leaf-400'}`}>{timeRangeLabel(todo.startTime, todo.endTime)}</span>
       )}
       {category && (
         <span className="flex-shrink-0 max-w-[30%] flex items-center gap-1.5 text-12px text-gray-500 dark:text-gray-400">
@@ -501,7 +485,7 @@ function SelectRow({ todo, category, selected, canSort, onToggle }: {
       </button>
       {canSort && (
         <span {...attributes} {...listeners} aria-label={`${todo.title} 순서 바꾸기`}
-          className="flex-shrink-0 w-8 h-11 -mr-2 flex items-center justify-center text-gray-400 touch-none cursor-grab active:cursor-grabbing">
+          className="flex-shrink-0 w-8 h-11 -mr-2 flex items-center justify-center text-gray-500 dark:text-gray-400 touch-none cursor-grab active:cursor-grabbing">
           <GripVertical size={18} />
         </span>
       )}

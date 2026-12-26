@@ -12,7 +12,7 @@ export default function ScheduleCheck({ schedule, size = 'md' }: { schedule: Sch
       onClick={e => { e.stopPropagation(); toggleSchedule(schedule.id); }}
       aria-label={schedule.completed ? '일정 완료 취소' : '일정 완료'}
       aria-pressed={schedule.completed}
-      className="flex-shrink-0 -m-2 p-2 rounded-full group/check"
+      className="flex-shrink-0 -m-2 p-2 touch:relative touch:z-[1] touch:-m-3 touch:p-3 rounded-full group/check"
     >
       <span className={`${box} rounded-full border-[1.5px] flex items-center justify-center transition-colors ${
         schedule.completed

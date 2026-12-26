@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, ADMIN_USER_ID } from '../lib/supabase';
 import type { DbTodo, DbCategory, DbSubcategory, DbNote, DbNoteFolder, DbSettings, DbMonthlyGoal, DbDDay, DbSchedule, DbTimeBlock, DbNotice } from '../lib/supabase';
@@ -7,11 +7,16 @@ import { useAuth } from './AuthContext';
 import { format, parseISO, startOfWeek, subWeeks } from 'date-fns';
 import { newSeriesId } from '../lib/recurrence';
 import { showSaveError, markSaveErrorHandled, showToast } from '../lib/toast';
+import { setQuickAddOwner } from '../lib/quickAddStore';
 import { drainOutbox, loadOutbox, onOutboxDrained, pendingFor, setOutboxUser } from '../lib/outbox';
 import { offlineStore } from '../lib/offlineStore';
 import { snapshotKey } from '../lib/offlineData';
 import { reportError } from '../lib/monitoring';
 import { createSerialWriter } from '../lib/serialWrites';
+import { pushBackLayer } from '../lib/backStack';
+import { dropNoteDraft, noteDraftAction, readNoteDraft } from '../lib/noteDraft';
+import { leftoverDeleteWait, setPendingDeleteOwner, settleLeftoverDelete, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
+import type { PendingKind } from '../lib/pendingDelete';
 import { timeRangeEnd } from '../lib/timeRange';
 import { DAY_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanToRange } from '../lib/timebox';
 import { applyFontScale } from '../lib/fontScale';
@@ -77,6 +82,11 @@ function toTimeBlock(b: DbTimeBlock): TimeBlock {
     completed: b.completed, remindMinutes: b.remind_minutes, createdAt: b.created_at, seriesId: b.series_id ?? null,
   };
 }
+
+// 저장소로 보낸 할 일을 이 시간 안에 원래 날짜로 되돌리면 지웠던 타임박스도 되살림 (되돌리기 알림은 5초 동안 보임)
+const RESTORE_BLOCKS_WITHIN_MS = 30_000;
+
+const MAX_SCREEN_TRAIL = 12;
 
 function sortTimeBlocks(list: TimeBlock[]): TimeBlock[] {
   return [...list].sort((a, b) => a.startAt.localeCompare(b.startAt));
@@ -276,11 +286,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const timeblocksFromRef = useRef<Date>(startOfWeek(subWeeks(new Date(), 2)));
   const [notices, setNotices] = useState<Notice[]>([]);
   const isAdmin = user?.id === ADMIN_USER_ID;
-  const [currentScreen, setCurrentScreen] = useState<Screen>('today');
+  const [currentScreen, setScreenState] = useState<Screen>('today');
+  const currentScreenRef = useRef(currentScreen);
+  currentScreenRef.current = currentScreen;
+  // 화면 이동 기록: 뒤로 가기(폰의 뒤로 버튼·가장자리 밀기·브라우저 뒤로)를 누르면 앱 밖으로 나가지 않고
+  // 바로 전 화면으로 돌아감. 지나온 화면만 차례로 담고, 이미 지나온 화면으로 다시 가면 그 뒤 기록은 지움
+  // (홈 → 달력 → 메모에서 뒤로: 달력 → 홈 → 그다음에야 앱 밖). 팝업과 같은 뒤로 가기 장치(backStack)를 씀
+  const screenTrailRef = useRef<{ screen: Screen; release: () => void }[]>([]);
+  const setCurrentScreen = useCallback((next: Screen) => {
+    const from = currentScreenRef.current;
+    if (next === from) return;
+    const trail = screenTrailRef.current;
+    const visited = trail.findIndex(e => e.screen === next);
+    if (visited >= 0) {
+      for (const e of trail.splice(visited)) e.release();
+    } else {
+      const entry = { screen: from, release: () => {} };
+      entry.release = pushBackLayer(() => {
+        const i = trail.indexOf(entry);
+        if (i >= 0) trail.splice(i, 1);
+        currentScreenRef.current = entry.screen;
+        setScreenState(entry.screen);
+      });
+      trail.push(entry);
+      // 너무 길어지면 가장 오래된 기록부터 버림
+      if (trail.length > MAX_SCREEN_TRAIL) trail.shift()?.release();
+    }
+    currentScreenRef.current = next;
+    setScreenState(next);
+  }, []);
+  useEffect(() => () => { for (const e of screenTrailRef.current.splice(0)) e.release(); }, []);
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   // 설정에서 끈 기능 화면에 있으면(시작 화면·알림으로 들어온 경우 포함) 홈으로
   useEffect(() => {
-    if ((settings.hiddenFeatures as Screen[]).includes(currentScreen)) setCurrentScreen('today');
+    if ((settings.hiddenFeatures as Screen[]).includes(currentScreen)) setScreenState('today');
   }, [settings.hiddenFeatures, currentScreen]);
   const [dataLoading, setDataLoading] = useState(true);
   // 처음 불러오기가 실패하면(네트워크 등) 빈 화면 대신 "다시 시도" 화면을 보여주기 위함
@@ -289,6 +328,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const retryLoad = useCallback(() => setReloadKey(k => k + 1), []);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
+
+  // "되돌리기"를 기다리는 동안 숨겨 둔 항목: 어느 화면에서도 지워진 것으로 보이게 함 (실제 삭제는 잠시 뒤)
+  const pendingDeleteIds = usePendingDeleteIds();
+  const shownTodos = useMemo(() => pendingDeleteIds.size ? todos.filter(t => !pendingDeleteIds.has(t.id)) : todos, [todos, pendingDeleteIds]);
+  const shownSchedules = useMemo(() => pendingDeleteIds.size ? schedules.filter(s => !pendingDeleteIds.has(s.id)) : schedules, [schedules, pendingDeleteIds]);
+  const shownDDays = useMemo(() => pendingDeleteIds.size ? ddays.filter(d => !pendingDeleteIds.has(d.id)) : ddays, [ddays, pendingDeleteIds]);
+  const shownGoals = useMemo(() => pendingDeleteIds.size ? monthlyGoals.filter(g => !pendingDeleteIds.has(g.id)) : monthlyGoals, [monthlyGoals, pendingDeleteIds]);
 
   // ── 서버에서 다시 불러오기 (여러 기기 동기화 / 저장 실패 시 원상복구에 공통 사용) ──
   // 화면은 저장 전에 먼저 바뀌므로(낙관적 업데이트), 저장이 실패하면 서버 내용으로 다시 맞춤
@@ -367,6 +413,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSettings(DEFAULT_SETTINGS); setMonthlyGoals([]); setDDays([]); setSchedules([]); setTimeblocks([]); setNotices([]);
       setDataLoading(false);
       didSetInitialScreenRef.current = false;
+      setPendingDeleteOwner(null);
       return;
     }
 
@@ -376,16 +423,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     const userId = user.id;
     setOutboxUser(userId);
+    setPendingDeleteOwner(userId);
+    let leftoverTimer: ReturnType<typeof setTimeout> | undefined;
 
     function applyScreenAfterLoad(s: Settings | null) {
       const urlScreen = screenFromUrl();
       if (urlScreen) {
         window.history.replaceState(null, '', window.location.pathname);
-        setCurrentScreen(urlScreen);
+        setScreenState(urlScreen);
         didSetInitialScreenRef.current = true;
       }
       if (s && !didSetInitialScreenRef.current) {
-        setCurrentScreen(s.defaultScreen as Screen);
+        setScreenState(s.defaultScreen as Screen);
         didSetInitialScreenRef.current = true;
       }
     }
@@ -394,8 +443,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async function loadSnapshot(): Promise<boolean> {
       const snap = await offlineStore.get<Snapshot>('kv', snapshotKey(userId));
       if (!snap || cancelled) return false;
+      // 메모를 쓰다 창이 닫혀 서버에도 보관함에도 닿지 못한 마지막 글이 있으면 여기서도 살림
+      // (오프라인이면 보관해 두었다가 연결되면 보냄. 안 그러면 예전 내용으로 열려서 그 위에 다시 쓰다 마지막 글을 잃음)
+      const snapNotes = await finishNoteDraft(userId, snap.notes);
+      if (cancelled) return false;
       setTodos(snap.todos); setCategories(snap.categories); setSubcategories(snap.subcategories);
-      setNotes(snap.notes); setNoteFolders(snap.noteFolders); setMonthlyGoals(snap.monthlyGoals);
+      setNotes(snapNotes); setNoteFolders(snap.noteFolders); setMonthlyGoals(snap.monthlyGoals);
       setDDays(snap.ddays); setSchedules(snap.schedules); setNotices(snap.notices ?? []);
       setTimeblocks(snap.timeblocks); setSettings(snap.settings);
       applyScreenAfterLoad(snap.settings);
@@ -407,6 +460,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       // 지난번에 보내지 못한 변경이 있으면 먼저 보냄 (안 그러면 서버에서 불러온 내용에 그 변경이 빠져 보임)
       await loadOutbox();
+      // 지우자마자 앱을 닫아 끝내지 못한 삭제도 마저 지움 (안 그러면 지운 항목이 다시 나타남)
+      await finishLeftoverDeletes();
+      // 다른 창이 방금 지우다 닫힌 것은 아직 손대지 않았으므로(되돌리기를 기다리는 중일 수 있음), 때가 되면 한 번 더 확인
+      const wait = leftoverDeleteWait();
+      if (wait !== null && !cancelled) {
+        leftoverTimer = setTimeout(() => {
+          void finishLeftoverDeletes().then(kinds => { if (!cancelled) for (const kind of kinds) for (const res of LEFTOVER_RESYNC[kind]) resync(res, 0); });
+        }, wait + 500);
+      }
       if (pendingFor(userId) > 0) await drainOutbox();
       if (cancelled) return;
       if (pendingFor(userId) > 0 && await loadSnapshot()) return;
@@ -429,7 +491,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setTodos(rawTodos.map(toTodo));
         setCategories(rawCats.map(toCategory));
         setSubcategories(rawSubcats.map(toSubcategory));
-        setNotes(rawNotes.map(toNote));
+        // 메모를 쓰다가 창을 닫아 서버에 닿지 못한 마지막 내용이 있으면 마저 저장
+        const loadedNotes = await finishNoteDraft(userId, rawNotes.map(toNote));
+        if (cancelled) return;
+        setNotes(loadedNotes);
         setNoteFolders(rawNoteFolders.map(toNoteFolder));
         setMonthlyGoals(rawGoals.map(toMonthlyGoal));
         setDDays(rawDDays.map(toDDay));
@@ -448,12 +513,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLoadError(true);
       }
     })().finally(() => { if (!cancelled) setDataLoading(false); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(leftoverTimer); };
     // user.id만 의존성으로 둬서, 토큰 자동 갱신처럼 user "객체"만 새로 생성되고
     // 실제 로그인 계정은 그대로인 경우에는 이 무거운 재조회 + 화면 이동이 일어나지 않게 함
     // (reloadKey는 "다시 시도" 버튼용)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, reloadKey]);
+
+  // 빠른 추가에서 쓰다 만 글은 그것을 쓴 계정에만 돌려줌
+  useEffect(() => { setQuickAddOwner(user?.id ?? null); }, [user?.id]);
 
   // ── 오프라인 대비 ──────────────────────────────────────
   // 보관 중인 변경은 지금 로그인한 사람 것만 보냄
@@ -499,14 +567,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id, todos, categories, subcategories, notes, noteFolders, settings, monthlyGoals, ddays, schedules, timeblocks, notices]);
 
   // ── 테마 적용 ───────────────────────────────────────────
+  // '시스템'은 기기 설정을 따라가고, 앱을 켜 둔 채 기기가 밝게/어둡게 바뀌어도 바로 따라감
   useEffect(() => {
     const root = document.documentElement;
-    if (settings.theme === 'dark') root.classList.add('dark');
-    else if (settings.theme === 'light') root.classList.remove('dark');
-    else {
-      if (window.matchMedia('(prefers-color-scheme: dark)').matches) root.classList.add('dark');
-      else root.classList.remove('dark');
+    if (settings.theme !== 'system') {
+      root.classList.toggle('dark', settings.theme === 'dark');
+      return;
     }
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => root.classList.toggle('dark', mql.matches);
+    apply();
+    mql.addEventListener('change', apply);
+    return () => mql.removeEventListener('change', apply);
   }, [settings.theme]);
 
   // ── 글자 크기 적용 (앱 전체) ───────────────────────────────
@@ -521,7 +593,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     navigator.serviceWorker.addEventListener('message', handleMessage);
     return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
-  }, []);
+  }, [setCurrentScreen]);
 
   // ── Realtime 구독 ────────────────────────────────────────
   useEffect(() => {
@@ -720,15 +792,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [updateTodo]);
 
+  // 저장소로 보내며 지운 연결 블록 (할 일 id → 원래 날짜와 블록). 곧바로 되돌릴 때 다시 만드는 데 씀
+  const removedBlocksRef = useRef(new Map<string, { date: string; blocks: TimeBlock[]; at: number }>());
+
   // 할 일의 날짜·시간을 바꾸면, 원래 날짜에 잡아 둔 연결 블록도 같이 옮김
   // (날짜만 바뀌면 같은 시각 그대로 새 날짜로, 시간이 바뀌면 길이는 그대로 두고 새 시각으로.
   //  저장소로 보내 날짜가 없어지면 그 날의 블록은 지움)
   async function followTodoWithBlocks(before: Todo, updates: Partial<Omit<Todo, 'id' | 'createdAt'>>) {
+    // 저장소로 보냈다가 곧바로 원래 날짜로 되돌리면("되돌리기") 그때 지웠던 블록도 되살림
+    if (!before.date && updates.date) {
+      const stash = removedBlocksRef.current.get(before.id);
+      removedBlocksRef.current.delete(before.id);
+      if (stash && stash.date === updates.date && Date.now() - stash.at <= RESTORE_BLOCKS_WITHIN_MS && user) {
+        for (const block of stash.blocks) {
+          const row = await db.createTimeBlock(user.id, {
+            title: block.title, todo_id: block.todoId, color: block.color, start_at: block.startAt, end_at: block.endAt,
+            remind_minutes: block.remindMinutes, completed: block.completed,
+          });
+          const restored = toTimeBlock(row);
+          timeblocksRef.current = sortTimeBlocks([...timeblocksRef.current, restored]);
+          setTimeblocks(prev => sortTimeBlocks([...prev, restored]));
+        }
+      }
+      return;
+    }
     if (!before.date || !('date' in updates || 'startTime' in updates || 'endTime' in updates)) return;
     const newDate = 'date' in updates ? updates.date ?? null : before.date;
     const newTime = 'startTime' in updates ? updates.startTime ?? null : before.startTime ?? null;
     const timeChanged = 'startTime' in updates && newTime !== (before.startTime ?? null) && newTime !== null;
     const linked = timeblocksRef.current.filter(b => b.todoId === before.id && !b.seriesId && getBlockSpan(b).dateKey === before.date);
+    if (!newDate && linked.length > 0) removedBlocksRef.current.set(before.id, { date: before.date, blocks: linked, at: Date.now() });
     for (const block of linked) {
       if (!newDate) {
         timeblocksRef.current = timeblocksRef.current.filter(b => b.id !== block.id);
@@ -1212,7 +1305,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return await fn(...args);
       } catch (err) {
         reportError(err, 'save');
-        showSaveError();
+        showSaveError(err);
         for (const kind of kinds) resync(kind, 0);
         if (rethrow) throw markSaveErrorHandled(err);
         return undefined;
@@ -1226,7 +1319,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      todos, categories, subcategories, notes, noteFolders, settings, monthlyGoals, ddays, schedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
+      todos: shownTodos, categories, subcategories, notes, noteFolders, settings, monthlyGoals: shownGoals, ddays: shownDDays, schedules: shownSchedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
       loadError, retryLoad,
       addTodo: guard(addTodo, T, true),
       addTodoSeries: guard(addTodoSeries, T, true),
@@ -1248,7 +1341,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteSubcategory: guard(deleteSubcategory, ['subcategories', 'todos']),
       reorderSubcategories: guard(reorderSubcategories, ['subcategories']),
       addNote: guard(addNote, ['notes'], true),
-      updateNote: guard(updateNote, ['notes']),
+      // 메모 수정 실패는 편집기가 알아야 함: 저장된 줄 알고 이 기기에 적어 둔 마지막 글을 지우면 안 됨
+      updateNote: guard(updateNote, ['notes'], true),
       deleteNote: guard(deleteNote, ['notes']),
       addNoteFolder: guard(addNoteFolder, ['noteFolders'], true),
       renameNoteFolder: guard(renameNoteFolder, ['noteFolders']),
@@ -1284,6 +1378,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AppContext.Provider>
   );
+}
+
+// 메모를 쓰다가 창이 닫혀 서버에 닿지 못한 마지막 내용(noteDraft.ts)을 마저 저장하고, 반영된 메모 목록을 돌려줌.
+// 실패하면 적어 둔 것을 그대로 두어 다음에 다시 시도함
+async function finishNoteDraft(userId: string, notes: Note[]): Promise<Note[]> {
+  const draft = readNoteDraft(userId);
+  if (!draft) return notes;
+  try {
+    const action = noteDraftAction(draft, notes);
+    let next = notes;
+    if (action.kind === 'update') {
+      await db.updateNote(action.id, { title: draft.title, content: draft.content });
+      const updatedAt = new Date().toISOString();
+      next = notes.map(n => n.id === action.id ? { ...n, title: draft.title, content: draft.content, updatedAt } : n);
+    } else if (action.kind === 'create') {
+      next = [toNote(await db.createNote(userId, draft.title, draft.content, draft.folderId)), ...notes];
+    }
+    dropNoteDraft();
+    return next;
+  } catch (err) {
+    if (!isNetworkError(err)) reportError(err, 'note draft');
+    return notes;
+  }
+}
+
+// 지난번에 "되돌리기"를 기다리다 앱이 닫혀 끝내지 못한 삭제를 마저 함.
+// 이미 지워진 항목을 또 지워도 아무 일이 없음. 적어 둔 계정으로 들어와 있을 때만 꺼내짐 (pendingDelete.ts). 지운 종류를 돌려줌
+const LEFTOVER_RESYNC: Record<PendingKind, Resource[]> = { todo: ['todos', 'timeblocks'], schedule: ['schedules'], dday: ['ddays'], goal: ['monthlyGoals'] };
+
+async function finishLeftoverDeletes(): Promise<PendingKind[]> {
+  const done = new Set<PendingKind>();
+  for (const entry of takeLeftoverDeletes()) {
+    try {
+      if (entry.kind === 'todo') {
+        await db.deleteTimeBlocksForTodos([entry.id]);
+        await db.deleteTodo(entry.id);
+      } else if (entry.kind === 'schedule') await db.deleteSchedule(entry.id);
+      else if (entry.kind === 'dday') await db.deleteDDay(entry.id);
+      else await db.deleteMonthlyGoal(entry.id);
+      settleLeftoverDelete(entry, true);
+      done.add(entry.kind);
+    } catch (err) {
+      settleLeftoverDelete(entry, false);
+      reportError(err, 'leftover delete');
+    }
+  }
+  return [...done];
 }
 
 export function useApp() {

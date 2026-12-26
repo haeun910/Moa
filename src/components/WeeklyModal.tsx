@@ -35,6 +35,7 @@ export default function WeeklyModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
+        role="dialog" aria-modal="true" aria-label="주간 기록"
         className="modal-panel max-w-5xl"
         style={{ maxHeight: '90vh' }}
         onClick={e => e.stopPropagation()}
@@ -45,18 +46,18 @@ export default function WeeklyModal({ onClose }: { onClose: () => void }) {
             <h2 className="text-xl font-bold tracking-[-0.03em] text-gray-900 dark:text-white">주간 기록</h2>
             <div className="flex items-center gap-2 mt-1">
               <button onClick={() => setWeekRef(w => subWeeks(w, 1))} aria-label="이전 주"
-                className="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-700">
+                className="w-5 h-5 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-700">
                 <ChevronLeft size={15} />
               </button>
               <span className="text-sm font-medium text-gray-600 dark:text-gray-400">{weekLabel}</span>
               <button onClick={() => setWeekRef(w => addWeeks(w, 1))} aria-label="다음 주"
-                className="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-700">
+                className="w-5 h-5 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-700">
                 <ChevronRight size={15} />
               </button>
             </div>
           </div>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={18} />
           </button>
         </div>
@@ -82,7 +83,7 @@ export default function WeeklyModal({ onClose }: { onClose: () => void }) {
                   {/* Day header */}
                   <div className="text-center mb-3 flex-shrink-0">
                     <p className={`text-10px font-bold tracking-wide ${
-                      dow === 0 ? 'text-red-500' : dow === 6 ? 'text-blue-500' : 'text-gray-400 dark:text-gray-500'
+                      dow === 0 ? 'text-red-500' : dow === 6 ? 'text-blue-500' : 'text-gray-500 dark:text-gray-400'
                     }`}>{DAY_EN[dow]}</p>
                     <p className={`text-xl font-bold leading-tight ${
                       isToday ? 'text-leaf-600'
@@ -91,7 +92,7 @@ export default function WeeklyModal({ onClose }: { onClose: () => void }) {
                       : 'text-gray-800 dark:text-gray-100'
                     }`}>{format(day, 'd')}</p>
                     {dayTodos.length > 0 && (
-                      <p className="text-10px text-gray-400 mt-0.5">{completed}/{dayTodos.length}</p>
+                      <p className="text-10px text-gray-500 dark:text-gray-400 mt-0.5">{completed}/{dayTodos.length}</p>
                     )}
                   </div>
 
@@ -103,7 +104,7 @@ export default function WeeklyModal({ onClose }: { onClose: () => void }) {
                         onClick={() => toggleTodo(todo.id)}
                       >
                         <div className={`flex-shrink-0 mt-0.5 w-3.5 h-3.5 rounded border-2 flex items-center justify-center transition-colors ${
-                          todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-300 dark:border-gray-600 group-hover:border-leaf-400'
+                          todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-400 dark:border-gray-500 group-hover:border-leaf-400'
                         }`}>
                           {todo.completed && <Check size={7} className="text-white" strokeWidth={3} />}
                         </div>
@@ -134,7 +135,7 @@ export default function WeeklyModal({ onClose }: { onClose: () => void }) {
                   ) : (
                     <button
                       onClick={() => { setAddingDate(dateStr); setAddTitle(''); }}
-                      className="mt-2 w-full flex items-center justify-center gap-1 text-10px text-gray-300 dark:text-gray-600 hover:text-leaf-500 dark:hover:text-leaf-400 transition-colors flex-shrink-0 py-1"
+                      className="mt-2 w-full flex items-center justify-center gap-1 text-10px text-gray-500 dark:text-gray-400 hover:text-leaf-500 dark:hover:text-leaf-400 transition-colors flex-shrink-0 py-1"
                     >
                       <Plus size={11} />
                       추가

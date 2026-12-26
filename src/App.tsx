@@ -122,7 +122,7 @@ function LoadingScreen({ message = '모아를 여는 중이에요' }: { message?
           {message}
         </div>
         {slow && (
-          <p className="text-xs text-gray-400 dark:text-gray-500 leading-relaxed">
+          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
             평소보다 조금 오래 걸리고 있어요.<br />인터넷 연결 상태를 확인해주세요.
           </p>
         )}

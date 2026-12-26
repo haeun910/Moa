@@ -60,7 +60,7 @@ export default function GuestLoginModal({ onClose, onUpgrade }: { onClose: () =>
 
   return (
     <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget && !loading) onClose(); }}>
-      <div className="modal-panel sm:max-w-sm">
+      <div role="dialog" aria-modal="true" aria-label="기존 계정으로 로그인" className="modal-panel sm:max-w-sm">
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">기존 계정으로 로그인</h2>
           <button onClick={onClose} disabled={!!loading} aria-label="닫기" className="btn-icon -mr-1.5 disabled:opacity-40"><X size={17} /></button>
@@ -86,17 +86,17 @@ export default function GuestLoginModal({ onClose, onUpgrade }: { onClose: () =>
             {loading === 'google' ? 'Google로 이동 중…' : 'Google로 로그인'}
           </button>
 
-          <div className="flex items-center gap-3 text-11px text-gray-400">
+          <div className="flex items-center gap-3 text-11px text-gray-500 dark:text-gray-400">
             <span className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />또는 이메일<span className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
           </div>
 
           <form onSubmit={handleEmail} className="space-y-2.5">
             <div className="relative">
-              <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
               <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="이메일" aria-label="이메일" className={inputClass} />
             </div>
             <div className="relative">
-              <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
               <input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="비밀번호" aria-label="비밀번호" className={inputClass} />
             </div>
             <button type="submit" disabled={loading !== null} className="btn-primary w-full h-10 disabled:opacity-50">

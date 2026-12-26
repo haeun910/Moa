@@ -118,7 +118,7 @@ export default function TodayTimeline() {
                 {statusText.label}
               </span>
               <span className="truncate text-gray-800 dark:text-gray-200">{statusText.title}</span>
-              <span className="flex-shrink-0 tabular-nums text-gray-400">{statusText.time}</span>
+              <span className="flex-shrink-0 tabular-nums text-gray-500 dark:text-gray-400">{statusText.time}</span>
             </p>
           )}
         </div>
@@ -143,7 +143,7 @@ export default function TodayTimeline() {
               <button key={h} onClick={() => addBlockAt(h * 60)} aria-label={`${h}시에 타임박스 추가`}
                 className="group absolute inset-x-0 flex items-start text-left hover:bg-leaf-50/50 dark:hover:bg-leaf-900/10 transition-colors"
                 style={{ top: i * HOUR_PX, height: HOUR_PX }}>
-                <span className="w-10 flex-shrink-0 -mt-[7px] pr-2 text-right text-10.5px tabular-nums text-gray-400 dark:text-gray-500">
+                <span className="w-10 flex-shrink-0 -mt-[7px] pr-2 text-right text-10.5px tabular-nums text-gray-500 dark:text-gray-400">
                   {h}시
                 </span>
                 <span className={`flex-1 h-full ${i > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''}`} />

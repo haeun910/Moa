@@ -41,6 +41,15 @@ function storedAccessToken(): string | null {
     return null;
   }
 }
+// 서버에 닿지 못해 정식 로그아웃이 끝나지 않았을 때, 이 기기에 저장된 로그인 정보만 지움.
+// (Supabase는 서버 요청이 실패하면 저장된 로그인을 그대로 둠)
+export function forgetStoredSession() {
+  try {
+    localStorage.removeItem(storageKey);
+    localStorage.removeItem(`${storageKey}-code-verifier`);
+  } catch { /* 저장소를 못 쓰는 환경이면 지울 것도 없음 */ }
+}
+
 (supabase as unknown as { accessToken?: () => Promise<string | null> }).accessToken = async () => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     const stored = storedAccessToken();
