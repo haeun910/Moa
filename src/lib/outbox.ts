@@ -7,6 +7,7 @@
 // - 보관한 요청에는 응답이 없으므로, 보낸 내용으로 "성공" 응답을 만들어 돌려줌 (화면은 그대로 진행)
 // - 같은 요청이 두 번 가도 결과가 같게(추가는 같은 id면 중복 오류 → 이미 반영된 것으로 봄) 만들어 둠
 import { offlineStore } from './offlineStore';
+import { cancelEchoes, describeWrite, expectEchoes, settleWrite } from './writeTracker';
 
 export interface OutboxEntry {
   seq: number;
@@ -186,6 +187,21 @@ function headersOf(init: RequestInit | undefined, input: RequestInfo | URL): Hea
   return h;
 }
 
+// 화면이 가려지는 순간(창 닫기·새로고침·다른 앱으로 전환)에 보내는 저장은 창이 닫혀도 끝까지 가게 함.
+// 브라우저가 이런 요청의 크기를 64KB로 제한하므로 작은 요청에만 씀 (한글은 글자당 3바이트로 어림)
+const KEEPALIVE_MAX_CHARS = 20_000;
+// 새로 고침·창 닫기는 pagehide가 먼저 오고 그때는 아직 '보이는' 상태라서 따로 표시해 둠
+let pageLeaving = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { pageLeaving = true; }, true);
+  window.addEventListener('pageshow', () => { pageLeaving = false; }, true);
+}
+function leavingInit(init: RequestInit | undefined, body: string | null): RequestInit | undefined {
+  if (typeof document === 'undefined' || (!pageLeaving && document.visibilityState !== 'hidden')) return init;
+  if ((body?.length ?? 0) > KEEPALIVE_MAX_CHARS) return init;
+  return { ...init, keepalive: true };
+}
+
 // Supabase 클라이언트에 넘기는 fetch
 export function createOfflineFetch(baseFetch: typeof fetch = (...args) => fetch(...args)): typeof fetch {
   return async (input, init) => {
@@ -208,9 +224,15 @@ export function createOfflineFetch(baseFetch: typeof fetch = (...args) => fetch(
       void drainOutbox();
       return syntheticResponse(draft);
     }
+    // 내가 보낸 변경의 실시간 알림을 알아보도록 보낸 줄을 적어 둠 (writeTracker.ts)
+    const info = describeWrite(url, method, draft.body);
+    if (info) expectEchoes(info);
     try {
-      return await baseFetch(input, init);
+      const res = await baseFetch(input, leavingInit(init, draft.body));
+      if (info) settleWrite(info, res.ok);
+      return res;
     } catch (err) {
+      if (info) cancelEchoes(info);
       if (init?.signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) throw err;
       // 네트워크 오류(서버에 닿지 못함) → 보관했다가 다시 보냄. 실제로는 닿았더라도 다시 보내도 결과가 같음
       await enqueue(draft);
@@ -244,11 +266,15 @@ export async function drainOutbox(): Promise<void> {
       headers.set('authorization', `Bearer ${token}`);
       headers.set('apikey', config.apiKey);
       let res: Response;
+      const info = describeWrite(entry.url, entry.method, entry.body);
+      if (info) expectEchoes(info);
       try {
         res = await config.baseFetch(entry.url, { method: entry.method, headers, body: entry.body ?? undefined });
       } catch {
+        if (info) cancelEchoes(info);
         break; // 아직 연결이 불안정함 → 다음에
       }
+      if (info) settleWrite(info, res.ok);
       if (res.ok) {
         sent++;
         await remove(entry);

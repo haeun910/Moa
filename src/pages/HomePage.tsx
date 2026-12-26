@@ -87,7 +87,7 @@ function StatCard({ label, shortLabel, value, unit, sub, icon, onClick, tone = '
           <span className="hidden lg:inline">{label}</span>
         </p>
         <p className={`mt-1 text-lg lg:text-26px leading-none font-bold tracking-[-0.03em] tabular-nums whitespace-nowrap ${tone === 'warn' ? 'text-amber-600 dark:text-amber-400' : 'text-gray-900 dark:text-white'}`}>
-          {value}{unit && <span className="ml-0.5 text-11px lg:text-sm font-semibold text-gray-400 dark:text-gray-500">{unit}</span>}
+          {value}{unit && <span className="ml-0.5 text-11px lg:text-sm font-semibold text-gray-500 dark:text-gray-400">{unit}</span>}
         </p>
         {/* 폰·태블릿은 숫자만 한 줄로 (홈 첫 화면에서 할 일이 바로 보이도록) */}
         {sub && <p className="hidden lg:block mt-1.5 text-11.5px leading-snug text-gray-500 dark:text-gray-400 line-clamp-2">{sub}</p>}
@@ -104,7 +104,7 @@ function ScheduleTime({ s }: { s: ScheduleItem }) {
     <span className="w-11 flex-shrink-0 text-12px leading-tight tabular-nums font-medium text-gray-500 dark:text-gray-400">
       {multi ? '기간' : s.startTime ?? '종일'}
       {!multi && s.startTime && s.endTime && isValidTimeRange(s.startTime, s.endTime) && (
-        <span className="block text-10.5px font-normal text-gray-400">~{s.endTime}</span>
+        <span className="block text-10.5px font-normal text-gray-500 dark:text-gray-400">~{s.endTime}</span>
       )}
     </span>
   );
@@ -120,7 +120,7 @@ function SectionHeader({ icon, title, help, meta, actionLabel, onAction, collaps
     <div className={`flex items-center justify-between gap-2 ${collapsed ? '' : 'mb-3'}`}>
       <div className="flex items-center gap-2 min-w-0">
         {onToggle ? (
-          <button onClick={onToggle} aria-expanded={!collapsed} className="flex items-center gap-2 min-w-0 -my-1 py-1">
+          <button onClick={onToggle} aria-expanded={!collapsed} className="tap-tall flex items-center gap-2 min-w-0 -my-1 py-1">
             {icon}
             <h2 className="text-14px font-semibold text-gray-900 dark:text-white whitespace-nowrap">{title}</h2>
           </button>
@@ -135,7 +135,7 @@ function SectionHeader({ icon, title, help, meta, actionLabel, onAction, collaps
       </div>
       <div className="flex items-center gap-1 flex-shrink-0">
         {onAction && !collapsed && (
-          <button onClick={onAction} className="flex items-center text-xs font-medium text-gray-500 hover:text-leaf-700 dark:text-gray-400 dark:hover:text-leaf-300 transition-colors py-1">
+          <button onClick={onAction} className="tap-tall flex items-center text-xs font-medium text-gray-500 hover:text-leaf-700 dark:text-gray-400 dark:hover:text-leaf-300 transition-colors py-1">
             {actionLabel}<ChevronRight size={14} />
           </button>
         )}
@@ -211,7 +211,7 @@ function MemoSection() {
           className="block w-full resize-none bg-transparent px-3 pt-2.5 text-13px text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none"
         />
         <div className="flex items-center justify-between gap-2 px-3 pb-2">
-          <span className={`text-11px ${error ? 'text-red-600' : 'text-gray-400'}`}>
+          <span className={`text-11px ${error ? 'text-red-600' : 'text-gray-500 dark:text-gray-400'}`}>
             {error ? '저장하지 못했어요. 다시 눌러 주세요.' : '첫 줄이 제목이 돼요'}
           </span>
           <button onClick={save} disabled={!text.trim() || saving}
@@ -232,9 +232,9 @@ function MemoSection() {
                     : <span className="w-1.5 h-1.5 mx-[3px] flex-shrink-0 rounded-full bg-gray-300 dark:bg-gray-600" />}
                   <span className="min-w-0 flex-1 truncate text-13px">
                     <span className="text-gray-800 dark:text-gray-100 group-hover:text-leaf-700 dark:group-hover:text-leaf-300">{noteHeading(n)}</span>
-                    {preview && <span className="ml-1.5 text-gray-400 dark:text-gray-500">{preview}</span>}
+                    {preview && <span className="ml-1.5 text-gray-500 dark:text-gray-400">{preview}</span>}
                   </span>
-                  <span className="flex-shrink-0 text-11px text-gray-400 tabular-nums">{format(new Date(n.updatedAt), 'M/d')}</span>
+                  <span className="flex-shrink-0 text-11px text-gray-500 dark:text-gray-400 tabular-nums">{format(new Date(n.updatedAt), 'M/d')}</span>
                 </button>
               </li>
             );
@@ -256,7 +256,8 @@ export default function HomePage() {
 
 function DesktopHome() {
   const {
-    todos, schedules, ddays, timeblocks, monthlyGoals, notices, settings,
+    activeTodos: todos, // 보관한 카테고리의 할 일은 홈에서 뺌
+    schedules, ddays, timeblocks, monthlyGoals, notices, settings,
     toggleMonthlyGoal, setCurrentScreen, setSelectedDate,
   } = useApp();
   const now = useNow(60_000);
@@ -413,7 +414,7 @@ function DesktopHome() {
             value={streak}
             unit="일"
             sub={streak > 0 ? '하루 1개 이상 완료한 날' : '오늘 하나 끝내면 시작돼요'}
-            icon={<span className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${streak > 0 ? 'bg-orange-50 dark:bg-orange-900/30 text-orange-500' : 'bg-gray-100 dark:bg-gray-800 text-gray-400'}`}><Flame size={20} /></span>}
+            icon={<span className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${streak > 0 ? 'bg-orange-50 dark:bg-orange-900/30 text-orange-500' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'}`}><Flame size={20} /></span>}
             onClick={() => setShowAchievement(true)}
           />
           <StatCard
@@ -439,7 +440,7 @@ function DesktopHome() {
             sub={dueSoon.length > 0 ? `3일 안에 마감 ${dueSoon.length}개`
               : overdue.length > 0 ? '눌러서 오늘로 옮기거나 정리하기'
                 : oldOverdue.length > 0 ? `2주 넘은 할 일 ${oldOverdue.length}개는 접어 뒀어요` : '밀린 일 없이 깔끔해요'}
-            icon={<span className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${overdue.length > 0 ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600' : 'bg-gray-100 dark:bg-gray-800 text-gray-400'}`}><AlertCircle size={20} /></span>}
+            icon={<span className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${overdue.length > 0 ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'}`}><AlertCircle size={20} /></span>}
             onClick={overdue.length > 0 || oldOverdue.length > 0 ? () => setShowOverdue(true) : undefined}
           />
         </section>
@@ -461,7 +462,7 @@ function DesktopHome() {
               />
               {!todoCollapsed && <>
               {todayTodos.length === 0 && (
-                <p className="text-13px text-gray-400 dark:text-gray-500 py-2">오늘 할 일을 아래에 적어보세요</p>
+                <p className="text-13px text-gray-500 dark:text-gray-400 py-2">오늘 할 일을 아래에 적어보세요</p>
               )}
               <CategoryTodoGroups todos={todayTodos} onEdit={todo => setTodoModal({ todo })} className="space-y-4" />
               <div className="mt-3">
@@ -517,7 +518,7 @@ function DesktopHome() {
               />
               {!scheduleCollapsed && <>
               {todaySchedules.length === 0 ? (
-                <p className="text-13px text-gray-400 dark:text-gray-500">
+                <p className="text-13px text-gray-500 dark:text-gray-400">
                   {todayDoneSchedules.length > 0 ? '오늘 일정을 모두 끝냈어요' : '오늘은 정해진 일정이 없어요'}
                   {upcoming && <><br /><span className="text-gray-500 dark:text-gray-400">다음 일정: {format(new Date(upcoming.date + 'T00:00'), 'M/d(EEE)', { locale: ko })} {timeRangeLabel(upcoming.startTime, upcoming.endTime)} {upcoming.title}</span></>}
                 </p>
@@ -530,7 +531,7 @@ function DesktopHome() {
                         className="flex-1 min-w-0 flex items-center gap-2.5 text-left py-1.5">
                         <ScheduleTime s={s} />
                         <span className="text-13px text-gray-800 dark:text-gray-100 truncate">{s.title}</span>
-                        {isMultiDay(s) && <span className="flex-shrink-0 text-11px tabular-nums text-gray-400">~{format(parseISO(scheduleEndDate(s)), 'M/d')}</span>}
+                        {isMultiDay(s) && <span className="flex-shrink-0 text-11px tabular-nums text-gray-500 dark:text-gray-400">~{format(parseISO(scheduleEndDate(s)), 'M/d')}</span>}
                         {upcoming?.id === s.id && <span className="ml-auto flex-shrink-0 text-10.5px font-semibold text-blue-500 dark:text-blue-400 flex items-center gap-0.5"><Clock size={10} />다음</span>}
                       </button>
                     </li>
@@ -540,7 +541,7 @@ function DesktopHome() {
               {todayDoneSchedules.length > 0 && (
                 <div className="mt-2">
                   <button onClick={() => setShowDoneSchedules(v => !v)} aria-expanded={showDoneSchedules}
-                    className="flex items-center gap-1 text-12px font-medium text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 py-1">
+                    className="flex items-center gap-1 text-12px font-medium text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 py-1">
                     완료한 일정 {todayDoneSchedules.length}개
                     <ChevronDown size={13} className={`transition-transform ${showDoneSchedules ? 'rotate-180' : ''}`} />
                   </button>
@@ -551,7 +552,7 @@ function DesktopHome() {
                           <ScheduleCheck schedule={s} />
                           <button onClick={() => setScheduleModal({ schedule: s })} className="flex-1 min-w-0 flex items-center gap-2.5 text-left py-1.5">
                             <ScheduleTime s={s} />
-                            <span className="text-13px text-gray-500 line-through truncate">{s.title}</span>
+                            <span className="text-13px text-gray-500 dark:text-gray-400 line-through truncate">{s.title}</span>
                           </button>
                         </li>
                       ))}
@@ -575,8 +576,8 @@ function DesktopHome() {
               />
               {!ddayCollapsed && (upcomingDdays.length === 0 ? (
                 isDesktop
-                  ? <p className="text-13px text-gray-400 dark:text-gray-500">다가오는 D-Day가 없어요</p>
-                  : <button onClick={() => setAddingDday(true)} className="text-13px text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 py-1">시험·마감 같은 D-Day를 추가해 보세요</button>
+                  ? <p className="text-13px text-gray-500 dark:text-gray-400">다가오는 D-Day가 없어요</p>
+                  : <button onClick={() => setAddingDday(true)} className="text-13px text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 py-1">시험·마감 같은 D-Day를 추가해 보세요</button>
               ) : (
                 <ul className="space-y-1">
                   {upcomingDdays.map(d => {
@@ -591,7 +592,7 @@ function DesktopHome() {
                           {planned && planned.total > 0 && (
                             <span title="준비한 일 / 준비할 일" className="flex-shrink-0 text-10.5px font-semibold tabular-nums text-leaf-700 dark:text-leaf-300 bg-leaf-50 dark:bg-leaf-900/30 px-1.5 py-px rounded">준비 {planned.done}/{planned.total}</span>
                           )}
-                          <span className="ml-auto flex-shrink-0 text-11px text-gray-400 tabular-nums">{format(new Date(d.targetDate + 'T00:00'), 'M/d')}</span>
+                          <span className="ml-auto flex-shrink-0 text-11px text-gray-500 dark:text-gray-400 tabular-nums">{format(new Date(d.targetDate + 'T00:00'), 'M/d')}</span>
                         </button>
                       </li>
                     );
@@ -614,8 +615,8 @@ function DesktopHome() {
               />
               {!goalCollapsed && (goals.length === 0 ? (
                 isDesktop
-                  ? <p className="text-13px text-gray-400 dark:text-gray-500">달력 화면에서 이번 달 목표를 세워보세요</p>
-                  : <button onClick={() => setAddingGoal(true)} className="text-13px text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 py-1">이번 달 목표를 적어보세요</button>
+                  ? <p className="text-13px text-gray-500 dark:text-gray-400">달력 화면에서 이번 달 목표를 세워보세요</p>
+                  : <button onClick={() => setAddingGoal(true)} className="text-13px text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 py-1">이번 달 목표를 적어보세요</button>
               ) : (
                 <>
                   <div className="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden mb-2.5">
@@ -625,10 +626,10 @@ function DesktopHome() {
                     {goals.map(g => (
                       <li key={g.id}>
                         <button onClick={() => toggleMonthlyGoal(g.id)} className="w-full flex items-center gap-2 text-left py-0.5">
-                          <span className={`flex-shrink-0 w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center ${g.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-300 dark:border-gray-600'}`}>
+                          <span className={`flex-shrink-0 w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center ${g.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-400 dark:border-gray-500'}`}>
                             {g.completed && <svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M1 4l2 2 4-4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                           </span>
-                          <span className={`text-13px truncate ${g.completed ? 'line-through text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{g.title}</span>
+                          <span className={`text-13px truncate ${g.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{g.title}</span>
                         </button>
                       </li>
                     ))}

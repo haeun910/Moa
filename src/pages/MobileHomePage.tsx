@@ -9,7 +9,6 @@ import { holidayLabel, useHolidays } from '../hooks/useHolidays';
 import { todoDdays } from '../lib/agenda';
 import { daysUntil, dueSoonTodos, nextSchedule, overdueTodos, progressOf, splitOverdue } from '../lib/homeStats';
 import { applyListDisplaySettings } from '../lib/listDisplay';
-import { usePendingDeleteIds } from '../lib/pendingDelete';
 import { planProgress } from '../lib/plan';
 import { openQuickAdd } from '../lib/quickAddStore';
 import { isMultiDay, scheduleEndDate, scheduleOnDate } from '../lib/scheduleDates';
@@ -25,14 +24,14 @@ import TodoModal from '../components/TodoModal';
 import MobileScheduleRow from '../components/mobile/MobileScheduleRow';
 import MobileTodoList from '../components/mobile/MobileTodoList';
 import { QuickAddFab } from '../components/mobile/QuickAdd';
-import type { DDay, ScheduleItem, Todo } from '../types';
+import type { DDay, MonthlyGoal, ScheduleItem, Todo } from '../types';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 // 폰·태블릿 세로 화면의 홈: 한 줄 머리글, 이번 주 띠, D-Day 칩, 카드 없는 일정·할 일 목록.
 // 넓은 화면(1024px 이상)은 예전 홈(HomePage)을 그대로 씀
 export default function MobileHomePage() {
-  const { todos, schedules, ddays, monthlyGoals, notices, settings, toggleMonthlyGoal, toggleSchedule, setCurrentScreen } = useApp();
+  const { activeTodos: todos, schedules, ddays, monthlyGoals, notices, settings, toggleMonthlyGoal, toggleSchedule, setCurrentScreen } = useApp();
   const now = useNow(60_000);
   const today = format(now, 'yyyy-MM-dd');
   const [picked, setPicked] = useState<string | null>(null); // 이번 주 띠에서 고른 날 (null = 오늘)
@@ -42,7 +41,6 @@ export default function MobileHomePage() {
   const weekStart = startOfWeek(dayDate);
   const week = Array.from({ length: 7 }, (_, i) => format(addDays(weekStart, i), 'yyyy-MM-dd'));
   const holidays = useHolidays(week[0], week[6]);
-  const hiddenIds = usePendingDeleteIds();
   const hiddenFeatures = new Set(settings.hiddenFeatures);
   const hiddenCategories = new Set(settings.hiddenCategoryIds);
 
@@ -50,6 +48,7 @@ export default function MobileHomePage() {
   const [scheduleModal, setScheduleModal] = useState<ScheduleItem | null>(null);
   const [ddayModal, setDdayModal] = useState<DDay | null>(null);
   const [addingGoal, setAddingGoal] = useState(false);
+  const [goalModal, setGoalModal] = useState<MonthlyGoal | null>(null);
   const [showOverdue, setShowOverdue] = useState(false);
   const [selecting, setSelecting] = useState(false); // 할 일 여러 개 고르는 중에는 + 버튼을 숨김
   const [showDoneSchedules, setShowDoneSchedules] = useState(false);
@@ -68,7 +67,7 @@ export default function MobileHomePage() {
   }
 
   // ── 고른 날의 목록 ──
-  const visibleTodos = todos.filter(t => !hiddenIds.has(t.id) && !(t.categoryId && hiddenCategories.has(t.categoryId)));
+  const visibleTodos = todos.filter(t => !(t.categoryId && hiddenCategories.has(t.categoryId)));
   const dayTodos = visibleTodos.filter(t => t.date === day);
   const listTodos = applyListDisplaySettings(dayTodos, settings);
   const progress = progressOf(dayTodos);
@@ -301,12 +300,18 @@ export default function MobileHomePage() {
           ) : (
             <ul>
               {goals.map(g => (
-                <li key={g.id}>
-                  <button type="button" onClick={() => { void toggleMonthlyGoal(g.id); }} aria-pressed={g.completed} className="m-row w-full text-left">
-                    <span className={`flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center ${g.completed ? 'bg-leaf-600 border-leaf-600 text-white' : 'border-gray-300 dark:border-gray-600'}`}>
+                <li key={g.id} className="m-row">
+                  {/* 동그라미는 완료 체크, 이름을 누르면 고치거나 지우는 창 (할 일 줄과 같은 방식) */}
+                  <button type="button" onClick={() => { void toggleMonthlyGoal(g.id); }} aria-pressed={g.completed}
+                    aria-label={`${g.title} ${g.completed ? '완료 취소' : '완료 처리'}`}
+                    className="flex-shrink-0 w-11 h-11 -ml-2.5 -mr-2 flex items-center justify-center active:scale-90 transition-transform">
+                    <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${g.completed ? 'bg-leaf-600 border-leaf-600 text-white' : 'border-gray-400 dark:border-gray-500'}`}>
                       {g.completed && <Check size={14} strokeWidth={3.2} />}
                     </span>
-                    <span className={`flex-1 min-w-0 text-base ${g.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>{g.title}</span>
+                  </button>
+                  <button type="button" onClick={() => setGoalModal(g)} aria-label={`${g.title} 고치기`}
+                    className={`flex-1 min-w-0 min-h-[52px] flex items-center text-left text-base ${g.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>
+                    <span className="min-w-0 break-words">{g.title}</span>
                   </button>
                 </li>
               ))}
@@ -321,6 +326,7 @@ export default function MobileHomePage() {
       {scheduleModal && <ScheduleModal schedule={scheduleModal} defaultDate={day} onClose={() => setScheduleModal(null)} />}
       {ddayModal && <DDayModal dday={ddayModal} onClose={() => setDdayModal(null)} />}
       {addingGoal && <GoalModal month={monthKey} onClose={() => setAddingGoal(false)} />}
+      {goalModal && <GoalModal month={goalModal.month} goal={goalModal} onClose={() => setGoalModal(null)} />}
       {showOverdue && <OverdueModal onEdit={setTodoModal} onClose={() => setShowOverdue(false)} />}
       {showNotice && <NoticeModal onClose={() => setShowNotice(false)} />}
     </div>
@@ -335,7 +341,7 @@ function EmptyLink({ title, sub, onClick, tone }: { title: string; sub: string; 
         <span className={`block text-15px font-bold ${tone === 'amber' ? 'text-amber-800 dark:text-amber-300' : 'text-gray-900 dark:text-white'}`}>{title}</span>
         <span className="block text-13px text-gray-500 dark:text-gray-400">{sub}</span>
       </span>
-      <ChevronRight size={18} className="flex-shrink-0 text-gray-400" />
+      <ChevronRight size={18} className="flex-shrink-0 text-gray-500 dark:text-gray-400" />
     </button>
   );
 }

@@ -29,8 +29,8 @@ export default function DayTodoComposer({ date, onOpenDetail }: Props) {
         onClick={() => setOpen(true)}
         className="w-full flex items-center gap-2 bg-white dark:bg-gray-900 rounded-xl ring-1 ring-gray-200 dark:ring-gray-700 shadow-lg hover:ring-leaf-400 dark:hover:ring-leaf-600 transition-shadow pl-3.5 pr-1.5 py-1.5 text-left"
       >
-        <Plus size={16} className="text-gray-400 flex-shrink-0" />
-        <span className="flex-1 min-w-0 text-sm text-gray-400 py-1.5 truncate">{dateLabel}에 할 일 추가</span>
+        <Plus size={16} className="text-gray-500 dark:text-gray-400 flex-shrink-0" />
+        <span className="flex-1 min-w-0 text-sm text-gray-500 dark:text-gray-400 py-1.5 truncate">{dateLabel}에 할 일 추가</span>
         <span className="btn-primary flex-shrink-0 w-8 h-8" aria-hidden>
           <ArrowUp size={16} strokeWidth={2.4} />
         </span>
@@ -50,7 +50,8 @@ export default function DayTodoComposer({ date, onOpenDetail }: Props) {
 type Step = 'category' | 'subcategory' | 'write';
 
 function AddTodoSheet({ date, onClose, onOpenDetail }: Props & { onClose: () => void }) {
-  const { categories, subcategories, addTodo } = useApp();
+  // 보관한(끝난) 카테고리는 고르는 칸에 나오지 않음
+  const { activeCategories: categories, subcategories, addTodo } = useApp();
   const lastCategoryId = readLastCategory();
   // 마지막에 쓴 카테고리가 아직 있으면 그걸로 바로 제목 쓰기. 카테고리가 하나도 없는 사용자도 바로 제목 쓰기로
   const [initialCategory] = useState(() => categories.find(c => c.id === lastCategoryId) ?? null);
@@ -146,7 +147,7 @@ function AddTodoSheet({ date, onClose, onOpenDetail }: Props & { onClose: () => 
                   {cat.id === lastCategoryId && (
                     <span className="flex-shrink-0 text-10.5px font-semibold text-leaf-700 dark:text-leaf-300 bg-leaf-50 dark:bg-leaf-900/30 px-1.5 py-px rounded">최근</span>
                   )}
-                  {subCount > 0 && <span className="flex-shrink-0 text-xs tabular-nums text-gray-400">하위 {subCount}</span>}
+                  {subCount > 0 && <span className="flex-shrink-0 text-xs tabular-nums text-gray-500 dark:text-gray-400">하위 {subCount}</span>}
                   <ChevronRight size={16} className="flex-shrink-0 text-gray-300 dark:text-gray-600" />
                 </button>
               );
@@ -179,7 +180,7 @@ function AddTodoSheet({ date, onClose, onOpenDetail }: Props & { onClose: () => 
                 className="inline-flex items-center gap-1.5 max-w-full h-7 px-2.5 rounded-full text-xs font-medium ring-1 ring-inset ring-gray-200 dark:ring-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
                 <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: category.color }} />
                 <span className="truncate">{category.name}{subcategory ? ` › ${subcategory.name}` : ''}</span>
-                <span className="text-gray-400 flex-shrink-0">· 바꾸기</span>
+                <span className="text-gray-500 dark:text-gray-400 flex-shrink-0">· 바꾸기</span>
               </button>
             )}
 
@@ -199,7 +200,7 @@ function AddTodoSheet({ date, onClose, onOpenDetail }: Props & { onClose: () => 
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-gray-400 dark:text-gray-500">Enter로 추가 · 창은 열려 있어 계속 추가할 수 있어요</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Enter로 추가 · 창은 열려 있어 계속 추가할 수 있어요</p>
               <button
                 onClick={() => onOpenDetail(category?.id ?? null, subcategory?.id ?? null, title.trim())}
                 title="시간·마감일·반복 등 상세 옵션으로 추가"

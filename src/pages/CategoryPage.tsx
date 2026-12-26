@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { categoriesOrigin } from '../lib/navBack';
-import { Plus, Trash2, Edit2, X, ChevronLeft, ChevronDown, ChevronUp, Check, GripVertical, Layers } from 'lucide-react';
+import { Plus, Trash2, Edit2, X, ChevronLeft, ChevronDown, ChevronUp, Check, GripVertical, Layers, PackageCheck, PackageOpen } from 'lucide-react';
 import {
   DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core';
@@ -9,9 +9,12 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { DragEndEvent } from '@dnd-kit/core';
+import { showToast } from '../lib/toast';
 import { useApp } from '../context/AppContext';
 import type { Category, Subcategory } from '../types';
 import { LIMITS } from '../lib/limits';
+import { categoryTodoCounts, sortArchived } from '../lib/categoryArchive';
+import { withObjectParticle, withTopicParticle } from '../lib/josa';
 
 // 하위카테고리 한 줄: 드래그로 순서를 바꿀 수 있음
 function SortableSubcategoryRow({
@@ -31,6 +34,8 @@ function SortableSubcategoryRow({
   onDelete: () => void;
   onCancelDelete: () => void;
 }) {
+  const { todos } = useApp();
+  const todoCount = todos.filter(t => t.subcategoryId === sc.id).length;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sc.id });
   const style = { transform: CSS.Transform.toString(transform), transition };
 
@@ -60,29 +65,36 @@ function SortableSubcategoryRow({
   }
 
   return (
-    <div ref={setNodeRef} style={style} className={`flex items-center gap-2 py-1 ${isDragging ? 'opacity-50' : ''}`}>
-      <span {...listeners} {...attributes} className="text-gray-300 dark:text-gray-600 cursor-grab active:cursor-grabbing touch-none flex-shrink-0">
+    <div ref={setNodeRef} style={style} className={isDragging ? 'opacity-50' : ''}>
+    <div className="flex items-center gap-2 py-1">
+      <span {...listeners} {...attributes} aria-label="순서 바꾸기" className="relative touch:after:absolute touch:after:-inset-3 touch:after:content-[''] text-gray-400 dark:text-gray-500 cursor-grab active:cursor-grabbing touch-none flex-shrink-0">
         <GripVertical size={13} />
       </span>
       <span className="flex-1 min-w-0">
         <span className="block text-sm text-gray-600 dark:text-gray-300 truncate">{sc.name}</span>
-        {sc.notes && <span className="block text-11px text-gray-400 dark:text-gray-500 whitespace-pre-line break-words line-clamp-3">{sc.notes}</span>}
+        {sc.notes && <span className="block text-11px text-gray-500 dark:text-gray-400 whitespace-pre-line break-words line-clamp-3">{sc.notes}</span>}
       </span>
       <button onClick={onStartEdit} aria-label={`${sc.name} 편집`}
-        className="text-gray-400 hover:text-leaf-500 transition-colors p-1 flex-shrink-0">
+        className="text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
         <Edit2 size={12} />
       </button>
       {confirmDelete ? (
         <div className="flex items-center gap-1 flex-shrink-0">
-          <button onClick={onCancelDelete} className="text-10px px-1.5 py-1 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500">취소</button>
-          <button onClick={onDelete} className="text-10px px-1.5 py-1 rounded-md bg-red-500 text-white font-medium">삭제</button>
+          <button onClick={onCancelDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
+          <button onClick={onDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-red-500 text-white font-medium">삭제</button>
         </div>
       ) : (
         <button onClick={onDelete} aria-label={`${sc.name} 삭제`}
-          className="text-gray-400 hover:text-red-500 transition-colors p-1 flex-shrink-0">
+          className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
           <Trash2 size={12} />
         </button>
       )}
+    </div>
+    {confirmDelete && (
+      <p role="alert" className="pb-1.5 text-xs leading-relaxed text-red-600 dark:text-red-400">
+        {todoCount > 0 ? `할 일 ${todoCount}개는 지워지지 않고 하위 분류만 풀려요. ` : ''}지우면 되돌릴 수 없어요.
+      </p>
+    )}
     </div>
   );
 }
@@ -104,13 +116,24 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
   );
 
   function startEdit(sc: Subcategory) { setEditingId(sc.id); setEditName(sc.name); setEditNotes(sc.notes ?? ''); setConfirmDeleteId(null); }
+  // 같은 카테고리 안에 같은 이름이 또 생기면 목록에서 구분할 수 없으므로 막음
+  function nameTaken(name: string, exceptId?: string) {
+    const taken = subcategories.some(s => s.categoryId === categoryId && s.id !== exceptId && s.name.trim() === name);
+    if (taken) showToast(`'${name}' 하위카테고리가 이미 있어요`, 'info');
+    return taken;
+  }
   async function saveEdit() {
-    if (editingId && editName.trim()) await updateSubcategory(editingId, { name: editName.trim(), notes: editNotes.trim() || null });
+    const name = editName.trim();
+    if (editingId && name) {
+      if (nameTaken(name, editingId)) return;
+      await updateSubcategory(editingId, { name, notes: editNotes.trim() || null });
+    }
     setEditingId(null);
   }
   async function handleAdd() {
     const name = newName.trim();
     if (!name) { setAdding(false); return; }
+    if (nameTaken(name)) return;
     await addSubcategory(categoryId, name);
     setNewName(''); setAdding(false);
   }
@@ -125,7 +148,7 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
   return (
     <div className="pl-9 pr-2 pb-3 space-y-1.5">
       {list.length === 0 && !adding && (
-        <p className="text-xs text-gray-400 dark:text-gray-600 py-1">하위카테고리가 없어요</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 py-1">하위카테고리가 없어요</p>
       )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={list.map(s => s.id)} strategy={verticalListSortingStrategy}>
@@ -165,7 +188,7 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
         </div>
       ) : (
         <button onClick={() => setAdding(true)}
-          className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500 hover:text-leaf-500 dark:hover:text-leaf-400 transition-colors pt-0.5">
+          className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-leaf-500 dark:hover:text-leaf-400 transition-colors pt-0.5">
           <Plus size={12} />
           하위카테고리 추가
         </button>
@@ -189,6 +212,7 @@ interface ItemProps {
   editColor: string;
   editDescription: string;
   confirmDeleteId: string | null;
+  confirmArchiveId: string | null;
   onStartEdit: (id: string) => void;
   onSaveEdit: () => void;
   onCancelEdit: () => void;
@@ -197,14 +221,35 @@ interface ItemProps {
   onEditDescription: (v: string) => void;
   onDelete: (id: string) => void;
   onCancelDelete: () => void;
+  onArchive: (id: string) => void;
+  onCancelArchive: () => void;
+}
+
+// 카테고리를 지우면 실제로 무슨 일이 생기는지 (하위카테고리는 함께 지워지고 할 일은 분류만 풀림)
+function deleteCategoryWarning(subcatCount: number, todoCount: number): string {
+  const parts: string[] = [];
+  if (subcatCount > 0) parts.push(`하위카테고리 ${subcatCount}개가 함께 지워져요`);
+  if (todoCount > 0) parts.push(`할 일 ${todoCount}개는 지워지지 않고 분류 없음으로 바뀌어요`);
+  if (parts.length === 0) return '지우면 되돌릴 수 없어요.';
+  return `${parts.join('. ')}. 되돌릴 수 없어요.`;
+}
+
+// 보관하면 무슨 일이 생기는지 (할 일은 그대로, 끝내지 않은 할 일은 홈과 밀린 할 일에서 빠짐)
+function archiveCategoryNote(total: number, unfinished: number): string {
+  const keep = total > 0
+    ? `할 일 ${total}개는 지워지지 않고, 다시 꺼내면 그대로 돌아와요.`
+    : '다시 꺼내면 그대로 돌아와요.';
+  const away = unfinished > 0 ? ` 끝내지 않은 할 일 ${unfinished}개는 홈과 밀린 할 일에서 빠져요.` : '';
+  return `보관하면 할 일을 추가할 때 고르는 칸과 홈, 저장소에서 빠지고 달력에는 기록으로 남아요. ${keep}${away}`;
 }
 
 function SortableCategoryItem({
-  cat, editingId, editName, editColor, editDescription, confirmDeleteId,
-  onStartEdit, onSaveEdit, onCancelEdit, onEditName, onEditColor, onEditDescription, onDelete, onCancelDelete,
+  cat, editingId, editName, editColor, editDescription, confirmDeleteId, confirmArchiveId,
+  onStartEdit, onSaveEdit, onCancelEdit, onEditName, onEditColor, onEditDescription, onDelete, onCancelDelete, onArchive, onCancelArchive,
 }: ItemProps) {
-  const { subcategories } = useApp();
+  const { subcategories, todos } = useApp();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: cat.id });
+  const { total: todoCount, unfinished: unfinishedCount } = categoryTodoCounts(todos, cat.id);
   const style = { transform: CSS.Transform.toString(transform), transition };
   const [showSubcats, setShowSubcats] = useState(false);
   const subcatCount = subcategories.filter(s => s.categoryId === cat.id).length;
@@ -247,8 +292,8 @@ function SortableCategoryItem({
         <div className="flex items-center gap-3">
           {/* 드래그 핸들 */}
           <span
-            {...listeners} {...attributes}
-            className="text-gray-300 dark:text-gray-600 cursor-grab active:cursor-grabbing touch-none flex-shrink-0"
+            {...listeners} {...attributes} aria-label={`${cat.name} 순서 바꾸기`}
+            className="relative touch:after:absolute touch:after:-inset-3 touch:after:content-[''] text-gray-400 dark:text-gray-500 cursor-grab active:cursor-grabbing touch-none flex-shrink-0"
           >
             <GripVertical size={15} />
           </span>
@@ -256,46 +301,130 @@ function SortableCategoryItem({
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{cat.name}</span>
             {cat.description && (
-              <span className="block text-11px text-gray-400 dark:text-gray-500 whitespace-pre-line break-words line-clamp-3">{cat.description}</span>
+              <span className="block text-11px text-gray-500 dark:text-gray-400 whitespace-pre-line break-words line-clamp-3">{cat.description}</span>
             )}
           </span>
           {cat.isDefault && (
-            <span className="text-10px text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-md">기본</span>
+            <span className="text-10px text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-md">기본</span>
           )}
-          <button onClick={() => setShowSubcats(v => !v)} aria-label="하위카테고리 관리"
+          <button onClick={() => setShowSubcats(v => !v)} aria-label="하위카테고리 관리" aria-expanded={showSubcats}
             title="하위카테고리 관리"
-            className="flex items-center gap-0.5 text-gray-400 hover:text-leaf-500 transition-colors p-1">
+            className="flex items-center gap-0.5 text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:py-3 touch:px-2 touch:-m-1">
             <Layers size={13} />
             {subcatCount > 0 && <span className="text-10px font-semibold">{subcatCount}</span>}
             {showSubcats ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
-          <button onClick={() => { onStartEdit(cat.id); onCancelDelete(); }} aria-label={`${cat.name} 편집`}
-            className="text-gray-400 hover:text-leaf-500 transition-colors p-1">
+          <button onClick={() => { onStartEdit(cat.id); onCancelDelete(); onCancelArchive(); }} aria-label={`${cat.name} 편집`}
+            className="text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1">
             <Edit2 size={14} />
           </button>
-          {confirmDeleteId === cat.id ? (
+          {confirmArchiveId === cat.id ? (
+            <div className="flex items-center gap-1">
+              <button onClick={onCancelArchive}
+                className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
+              <button onClick={() => onArchive(cat.id)}
+                className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 font-medium">보관</button>
+            </div>
+          ) : confirmDeleteId !== cat.id && (
+            <button onClick={() => { onArchive(cat.id); onCancelDelete(); }} aria-label={`${cat.name} 보관`} title="보관하기 (끝난 카테고리)"
+              className="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors p-1 touch:p-3 touch:-m-1">
+              <PackageCheck size={14} />
+            </button>
+          )}
+          {confirmArchiveId === cat.id ? null : confirmDeleteId === cat.id ? (
             <div className="flex items-center gap-1">
               <button onClick={onCancelDelete}
-                className="text-11px px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500">취소</button>
+                className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
               <button onClick={() => onDelete(cat.id)}
-                className="text-11px px-2 py-1 rounded-lg bg-red-500 text-white font-medium">삭제</button>
+                className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-red-500 text-white font-medium">삭제</button>
             </div>
           ) : (
             <button onClick={() => onDelete(cat.id)} aria-label={`${cat.name} 삭제`}
-              className="text-gray-400 hover:text-red-500 transition-colors p-1">
+              className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1">
               <Trash2 size={14} />
             </button>
           )}
         </div>
       )}
     </div>
+    {confirmDeleteId === cat.id && editingId !== cat.id && (
+      <p role="alert" className="px-4 pb-3 -mt-1 text-xs leading-relaxed text-red-600 dark:text-red-400">
+        {deleteCategoryWarning(subcatCount, todoCount)}
+      </p>
+    )}
+    {confirmArchiveId === cat.id && editingId !== cat.id && (
+      <p role="status" className="px-4 pb-3 -mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+        {archiveCategoryNote(todoCount, unfinishedCount)}
+      </p>
+    )}
     {showSubcats && editingId !== cat.id && <SubcategoryManager categoryId={cat.id} />}
     </div>
   );
 }
 
+// 보관한 날짜를 '12월 24일' (올해가 아니면 '2025년 12월 24일')로
+function archivedDateLabel(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const md = `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}년 ${md}`;
+}
+
+// 보관한 카테고리 한 줄: 다시 꺼내기, 완전히 지우기
+function ArchivedCategoryRow({ cat, confirmDelete, onRestore, onDelete, onCancelDelete }: {
+  cat: Category;
+  confirmDelete: boolean;
+  onRestore: () => void;
+  onDelete: () => void;
+  onCancelDelete: () => void;
+}) {
+  const { todos, subcategories } = useApp();
+  const { total } = categoryTodoCounts(todos, cat.id);
+  const subcatCount = subcategories.filter(s => s.categoryId === cat.id).length;
+  const date = cat.archivedAt ? archivedDateLabel(cat.archivedAt) : '';
+  return (
+    <div className="border-b border-gray-100 dark:border-gray-800 last:border-b-0">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="w-4 h-4 rounded-full flex-shrink-0 opacity-50" style={{ backgroundColor: cat.color }} />
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-medium text-gray-600 dark:text-gray-300 truncate">{cat.name}</span>
+          <span className="block text-11px text-gray-500 dark:text-gray-400">
+            할 일 {total}개{date && ` · ${date} 보관`}
+          </span>
+        </span>
+        {confirmDelete ? (
+          <div className="flex items-center gap-1">
+            <button onClick={onCancelDelete}
+              className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
+            <button onClick={onDelete}
+              className="text-11px px-2 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-lg bg-red-500 text-white font-medium">삭제</button>
+          </div>
+        ) : (
+          <>
+            <button onClick={onRestore} aria-label={`${cat.name} 다시 꺼내기`}
+              className="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 touch:py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-leaf-500 hover:text-leaf-600 dark:hover:text-leaf-400 transition-colors">
+              <PackageOpen size={13} />
+              다시 꺼내기
+            </button>
+            <button onClick={onDelete} aria-label={`${cat.name} 삭제`}
+              className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1">
+              <Trash2 size={14} />
+            </button>
+          </>
+        )}
+      </div>
+      {confirmDelete && (
+        <p role="alert" className="px-4 pb-3 -mt-1 text-xs leading-relaxed text-red-600 dark:text-red-400">
+          {deleteCategoryWarning(subcatCount, total)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function CategoryPage() {
-  const { categories, addCategory, updateCategory, deleteCategory, reorderCategories, setCurrentScreen } = useApp();
+  const { categories, activeCategories, addCategory, updateCategory, deleteCategory, archiveCategory, unarchiveCategory, reorderCategories, setCurrentScreen } = useApp();
+  const archived = sortArchived(categories);
   // 저장소의 바로가기로 들어왔으면 뒤로 가기도 저장소로
   const [backTo] = useState(categoriesOrigin);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -307,6 +436,8 @@ export default function CategoryPage() {
   const [newColor, setNewColor] = useState(PRESET_COLORS[0]);
   const [newDescription, setNewDescription] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -320,16 +451,30 @@ export default function CategoryPage() {
     setShowAdd(false);
   }
 
+  // 같은 이름의 카테고리가 또 생기면 목록과 선택 칩에서 구분할 수 없으므로 막음
+  function nameTaken(name: string, exceptId?: string) {
+    const same = categories.find(c => c.id !== exceptId && c.name.trim() === name);
+    if (same) {
+      showToast(same.archivedAt
+        ? `${withTopicParticle(`'${name}'`)} 보관한 카테고리에 있어요. 아래 보관한 카테고리에서 다시 꺼내 쓸 수 있어요`
+        : `'${name}' 카테고리가 이미 있어요`, 'info', same.archivedAt ? 5000 : undefined);
+    }
+    return !!same;
+  }
+
   function saveEdit() {
-    if (editingId && editName.trim()) {
-      updateCategory(editingId, { name: editName.trim(), color: editColor, description: editDescription.trim() || null });
+    const name = editName.trim();
+    if (editingId && name) {
+      if (nameTaken(name, editingId)) return;
+      updateCategory(editingId, { name, color: editColor, description: editDescription.trim() || null });
     }
     setEditingId(null);
   }
 
   async function handleAdd() {
-    if (!newName.trim()) return;
-    await addCategory(newName.trim(), newColor, newDescription.trim() || undefined);
+    const name = newName.trim();
+    if (!name || nameTaken(name)) return;
+    await addCategory(name, newColor, newDescription.trim() || undefined);
     setNewName(''); setNewColor(PRESET_COLORS[0]); setNewDescription(''); setShowAdd(false);
   }
 
@@ -339,12 +484,38 @@ export default function CategoryPage() {
     setConfirmDeleteId(null);
   }
 
+  async function handleArchive(id: string) {
+    if (confirmArchiveId !== id) { setConfirmArchiveId(id); setConfirmDeleteId(null); return; }
+    setConfirmArchiveId(null);
+    const cat = categories.find(c => c.id === id);
+    try {
+      await archiveCategory(id);
+    } catch {
+      return; // 저장 실패 알림은 이미 뜸
+    }
+    // 되돌리면 원래 자리 그대로 (다시 꺼내기는 맨 아래로 가지만, 방금 한 보관을 취소하는 것이라 자리를 지킴)
+    showToast(`${withObjectParticle(cat?.name ?? '카테고리')} 보관했어요`, 'success', 5000, {
+      label: '되돌리기',
+      onClick: () => { unarchiveCategory(id, { keepOrder: true }).catch(() => {}); },
+    });
+  }
+
+  async function handleRestore(id: string) {
+    const cat = categories.find(c => c.id === id);
+    try {
+      await unarchiveCategory(id);
+    } catch {
+      return;
+    }
+    showToast(`${withObjectParticle(cat?.name ?? '카테고리')} 다시 꺼냈어요`, 'success');
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    const oldIndex = categories.findIndex(c => c.id === active.id);
-    const newIndex = categories.findIndex(c => c.id === over.id);
-    const reordered = arrayMove(categories, oldIndex, newIndex);
+    const oldIndex = activeCategories.findIndex(c => c.id === active.id);
+    const newIndex = activeCategories.findIndex(c => c.id === over.id);
+    const reordered = arrayMove(activeCategories, oldIndex, newIndex);
     reorderCategories(reordered.map(c => c.id));
   }
 
@@ -393,12 +564,14 @@ export default function CategoryPage() {
         )}
 
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={categories.map(c => c.id)} strategy={verticalListSortingStrategy}>
+          <SortableContext items={activeCategories.map(c => c.id)} strategy={verticalListSortingStrategy}>
             <div className="rounded-xl surface overflow-hidden">
-              {categories.length === 0 && (
-                <div className="px-4 py-8 text-center text-sm text-gray-400">카테고리가 없어요</div>
+              {activeCategories.length === 0 && (
+                <div className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                  {archived.length > 0 ? '쓰는 중인 카테고리가 없어요' : '카테고리가 없어요'}
+                </div>
               )}
-              {categories.map(cat => (
+              {activeCategories.map(cat => (
                 <SortableCategoryItem
                   key={cat.id}
                   cat={cat}
@@ -407,6 +580,7 @@ export default function CategoryPage() {
                   editColor={editColor}
                   editDescription={editDescription}
                   confirmDeleteId={confirmDeleteId}
+                  confirmArchiveId={confirmArchiveId}
                   onStartEdit={startEdit}
                   onSaveEdit={saveEdit}
                   onCancelEdit={() => setEditingId(null)}
@@ -415,15 +589,47 @@ export default function CategoryPage() {
                   onEditDescription={setEditDescription}
                   onDelete={handleDelete}
                   onCancelDelete={() => setConfirmDeleteId(null)}
+                  onArchive={handleArchive}
+                  onCancelArchive={() => setConfirmArchiveId(null)}
                 />
               ))}
             </div>
           </SortableContext>
         </DndContext>
 
-        <p className="text-xs text-gray-400 dark:text-gray-600 text-center pt-2">
-          순서를 바꾸려면 핸들을 드래그하세요
-        </p>
+        {activeCategories.length > 1 && (
+          <p className="text-xs text-gray-500 dark:text-gray-400 text-center pt-2">
+            순서를 바꾸려면 핸들을 드래그하세요
+          </p>
+        )}
+
+        {archived.length > 0 && (
+          <section className="pt-6">
+            <button onClick={() => setShowArchived(v => !v)} aria-expanded={showArchived} aria-controls="archived-categories"
+              className="w-full flex items-center gap-2 px-1 py-2 touch:py-3 text-sm font-semibold text-gray-700 dark:text-gray-200">
+              <PackageCheck size={15} className="text-gray-500 dark:text-gray-400" />
+              <span className="flex-1 text-left">보관한 카테고리 {archived.length}개</span>
+              {showArchived ? <ChevronUp size={16} className="text-gray-500" /> : <ChevronDown size={16} className="text-gray-500" />}
+            </button>
+            {showArchived && (
+              <div id="archived-categories" className="space-y-2">
+                <p className="px-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                  끝난 카테고리는 할 일을 추가할 때 고르는 칸과 홈, 저장소, 밀린 할 일에서 빠지고 달력과 검색에는 기록으로 남아요.
+                </p>
+                <div className="rounded-xl surface overflow-hidden">
+                  {archived.map(cat => (
+                    <ArchivedCategoryRow key={cat.id} cat={cat}
+                      confirmDelete={confirmDeleteId === cat.id}
+                      onRestore={() => handleRestore(cat.id)}
+                      onDelete={() => handleDelete(cat.id)}
+                      onCancelDelete={() => setConfirmDeleteId(null)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

@@ -59,7 +59,7 @@ function navOwner(screen: Screen): Screen {
 
 // 사이드바 맨 위: 오늘 날짜와 오늘 할 일 진행 상황
 function TodaySummary() {
-  const { todos } = useApp();
+  const { activeTodos: todos } = useApp(); // 홈의 오늘 할 일과 같은 개수 (보관한 카테고리 뺌)
   const now = new Date();
   const todayStr = format(now, 'yyyy-MM-dd');
   const todayTodos = todos.filter(t => t.date === todayStr && !t.skipped);
@@ -83,7 +83,7 @@ function TodaySummary() {
       <div className="flex items-baseline justify-between mt-2.5 mb-1.5">
         <span className="text-xs text-gray-500 dark:text-gray-400">오늘 할 일</span>
         <span className="text-xs font-semibold tabular-nums text-gray-700 dark:text-gray-300">
-          {done}<span className="text-gray-400 dark:text-gray-500 font-normal"> / {todayTodos.length}</span>
+          {done}<span className="text-gray-500 dark:text-gray-400 font-normal"> / {todayTodos.length}</span>
         </span>
       </div>
       <div className="h-1 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
@@ -121,7 +121,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             className="w-full flex items-center justify-center wide:justify-start gap-3 h-10 px-3 rounded-lg text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white wide:bg-white wide:dark:bg-gray-900 wide:ring-1 wide:ring-gray-200 wide:dark:ring-gray-800 hover:bg-gray-100 dark:hover:bg-gray-900/60 transition-colors">
             <Search size={18} strokeWidth={1.8} />
             <span className="hidden wide:inline flex-1 text-left">검색</span>
-            <kbd className="hidden wide:inline font-sans text-10.5px font-semibold text-gray-400 dark:text-gray-500">{SHORTCUT}</kbd>
+            <kbd className="hidden wide:inline font-sans text-10.5px font-semibold text-gray-500 dark:text-gray-400">{SHORTCUT}</kbd>
           </button>
           {/* 사이드바가 아이콘만 보일 때 (넓으면 위 날짜 칸에 "미니 창" 버튼이 있음) */}
           {MINI_WINDOW && (
@@ -192,7 +192,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 onClick={() => setCurrentScreen(screen)}
                 aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center justify-center gap-1 flex-1 transition-colors ${
-                  active ? 'text-leaf-600 dark:text-leaf-400' : 'text-gray-400 dark:text-gray-500 active:text-gray-600'
+                  active ? 'text-leaf-600 dark:text-leaf-400' : 'text-gray-500 dark:text-gray-400 active:text-gray-600'
                 }`}
               >
                 <span className={`flex items-center justify-center w-14 h-7 rounded-full transition-colors ${active ? 'bg-leaf-100 dark:bg-leaf-900/40' : ''}`}>

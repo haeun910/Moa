@@ -1,3 +1,4 @@
+import { categoryChoices, isArchivedCategory } from '../lib/categoryArchive';
 import { useState } from 'react';
 import { X, Plus, Trash2, Clock, Flag, Check } from 'lucide-react';
 import type { Todo } from '../types';
@@ -142,7 +143,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
       className="modal-overlay"
       onClick={handleBackdrop}
     >
-      <div className="modal-panel max-w-lg">
+      <div role="dialog" aria-modal="true" aria-label={isEdit ? '할 일 편집' : '새 할 일'} className="modal-panel max-w-lg">
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">
@@ -151,7 +152,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
           <button
             onClick={onClose}
             aria-label="닫기"
-            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+            className="w-8 h-8 touch:w-10 touch:h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
           >
             <X size={16} />
           </button>
@@ -163,7 +164,8 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
           <div>
             <label className="block text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">제목</label>
             <input maxLength={LIMITS.title}
-              autoFocus
+              // 손가락으로 쓰는 기기에서 있던 할 일을 열 때는 커서를 넣지 않음 (열자마자 키보드가 화면 절반을 가리지 않게)
+              autoFocus={!isEdit || !window.matchMedia('(pointer: coarse)').matches}
               type="text"
               value={title}
               onChange={e => setTitle(e.target.value)}
@@ -188,7 +190,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
               <label className="flex items-center gap-1 text-13px font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                 <Clock size={11} />
                 시간
-                <span className="font-normal text-gray-400">(끝 시간은 선택)</span>
+                <span className="font-normal text-gray-500 dark:text-gray-400">(끝 시간은 선택)</span>
               </label>
               <TimeRangeInput start={startTime} end={endTime} onChange={(s, e) => { setStartTime(s); setEndTime(e); }}
                 inputClassName="w-full min-w-0 px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 transition text-sm" />
@@ -209,13 +211,13 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
               onChange={e => setDueDate(e.target.value)}
               className="w-full px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 transition text-sm"
             />
-            <label className={`flex items-center gap-2 mt-2 text-xs ${(date || dueDate) ? 'text-gray-500 dark:text-gray-400 cursor-pointer' : 'text-gray-300 dark:text-gray-600 cursor-not-allowed'}`}>
+            <label className={`flex items-center gap-2 mt-2 touch:min-h-[40px] text-xs touch:text-13px ${(date || dueDate) ? 'text-gray-500 dark:text-gray-400 cursor-pointer' : 'text-gray-300 dark:text-gray-600 cursor-not-allowed'}`}>
               <input
                 type="checkbox"
                 checked={isDday}
                 disabled={!date && !dueDate}
                 onChange={e => setIsDday(e.target.checked)}
-                className="w-3.5 h-3.5 rounded accent-leaf-500"
+                className="flex-shrink-0 w-3.5 h-3.5 touch:w-5 touch:h-5 rounded accent-leaf-500"
               />
               홈 화면 D-Day 목록에도 표시 (마감일이 있으면 마감일, 없으면 날짜 기준)
             </label>
@@ -237,7 +239,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => selectCategory(null)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                className={`px-3 py-1.5 touch:min-h-[40px] touch:text-13px rounded-lg text-xs font-medium border transition-all ${
                   categoryId === null
                     ? 'bg-leaf-600 border-leaf-600 text-white'
                     : 'bg-transparent border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-400'
@@ -245,11 +247,11 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
               >
                 없음
               </button>
-              {categories.map(cat => (
+              {categoryChoices(categories, todo?.categoryId ?? defaultCategoryId).map(cat => (
                 <button
                   key={cat.id}
                   onClick={() => selectCategory(cat.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 touch:min-h-[40px] touch:text-13px rounded-lg text-xs font-medium border transition-all ${
                     categoryId === cat.id
                       ? 'border-transparent text-gray-800'
                       : 'bg-transparent border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-gray-400'
@@ -261,6 +263,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
                     style={{ backgroundColor: categoryId === cat.id ? 'rgba(0,0,0,0.35)' : cat.color }}
                   />
                   {cat.name}
+                  {isArchivedCategory(cat) && <span className="text-10px font-normal opacity-75">보관됨</span>}
                 </button>
               ))}
             </div>
@@ -273,7 +276,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => setSubcategoryId(null)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                  className={`px-3 py-1.5 touch:min-h-[40px] touch:text-13px rounded-lg text-xs font-medium border transition-all ${
                     subcategoryId === null
                       ? 'bg-leaf-600 border-leaf-600 text-white'
                       : 'bg-transparent border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-400'
@@ -285,7 +288,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
                   <button
                     key={sc.id}
                     onClick={() => setSubcategoryId(sc.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                    className={`px-3 py-1.5 touch:min-h-[40px] touch:text-13px rounded-lg text-xs font-medium border transition-all ${
                       subcategoryId === sc.id
                         ? 'bg-leaf-600 border-leaf-600 text-white'
                         : 'bg-transparent border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-gray-400'
@@ -306,14 +309,14 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
                       onBlur={() => { if (!newSubcatName.trim()) setAddingSubcat(false); }}
                       className="w-24 px-2.5 py-1.5 rounded-lg text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-leaf-400"
                     />
-                    <button onClick={handleCreateSubcategory} className="w-7 h-7 rounded-lg bg-leaf-600 text-white flex items-center justify-center flex-shrink-0">
+                    <button onClick={handleCreateSubcategory} className="w-7 h-7 touch:w-10 touch:h-10 rounded-lg bg-leaf-600 text-white flex items-center justify-center flex-shrink-0">
                       <Check size={13} />
                     </button>
                   </div>
                 ) : (
                   <button
                     onClick={() => setAddingSubcat(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-dashed border-gray-300 dark:border-gray-600 text-gray-400 hover:text-leaf-500 hover:border-leaf-400 transition-all"
+                    className="flex items-center gap-1 px-3 py-1.5 touch:min-h-[40px] touch:text-13px rounded-lg text-xs font-medium border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:text-leaf-500 hover:border-leaf-400 transition-all"
                   >
                     <Plus size={12} />
                     새로 만들기
@@ -342,7 +345,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
             confirmDelete ? (
               <div className="flex items-center gap-1.5">
                 <button onClick={() => setConfirmDelete(false)}
-                  className="px-3 py-2.5 rounded-lg text-gray-500 bg-gray-100 dark:bg-gray-800 text-sm font-medium">취소</button>
+                  className="px-3 py-2.5 rounded-lg text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 text-sm font-medium">취소</button>
                 <button onClick={handleDelete}
                   className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold">
                   <Trash2 size={15} />

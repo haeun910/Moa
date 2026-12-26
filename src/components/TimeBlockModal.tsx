@@ -11,7 +11,7 @@ import { buildRecurringDates } from '../lib/recurrence';
 import type { RepeatRule } from '../lib/recurrence';
 import {
   BLOCK_COLORS, DEFAULT_BLOCK_COLOR, DAY_MINUTES, REMIND_OPTIONS,
-  durationLabel, formatMinutes, getBlockSpan, parseMinutes, spanToRange,
+  durationLabel, endAfterStart, endLabel, formatMinutes, getBlockSpan, parseMinutes, spanEndClock, spanMinutes, spanToRange,
 } from '../lib/timebox';
 import type { TimeBlock, Todo } from '../types';
 import { LIMITS } from '../lib/limits';
@@ -53,7 +53,7 @@ const inputCls = 'w-full px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 bor
 export default function TimeBlockModal({ block, draft, onClose }: Props) {
   useEscapeKey(onClose);
   const {
-    todos, categories, subcategories, timeblocks, addTodo, addTimeBlock, updateTimeBlock, deleteTimeBlock, setCurrentScreen,
+    todos, categories, activeCategories, subcategories, timeblocks, addTodo, addTimeBlock, updateTimeBlock, deleteTimeBlock, setCurrentScreen,
     addTimeBlockSeries, updateTimeBlockSeries, deleteTimeBlockSeries,
   } = useApp();
   const push = usePushNotifications();
@@ -64,7 +64,8 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
   const [todoId, setTodoId] = useState<string | null>(block?.todoId ?? draft?.todoId ?? null);
   const [dateKey, setDateKey] = useState(initial.dateKey);
   const [start, setStart] = useState(formatMinutes(initial.startMin));
-  const [end, setEnd] = useState(formatMinutes(initial.endMin % DAY_MINUTES));
+  // 끝 시간 칸에는 시계 시각만 (자정은 00:00, 자정을 넘긴 블록은 다음 날의 시각)
+  const [end, setEnd] = useState(formatMinutes(spanEndClock(initial) % DAY_MINUTES));
   const [color, setColor] = useState(block?.color ?? DEFAULT_BLOCK_COLOR);
   const [remind, setRemind] = useState<number | null>(block ? block.remindMinutes : 0);
   const [picking, setPicking] = useState(false);
@@ -114,8 +115,9 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
   const todoCat = todo?.categoryId ? categories.find(c => c.id === todo.categoryId) : undefined;
 
   const startMin = parseMinutes(start);
-  const endMin = parseMinutes(end, true);
-  const validTime = startMin !== null && endMin !== null && endMin > startMin;
+  // 끝 시간이 시작보다 이르면 다음 날로 이어짐 (23:30 ~ 00:30). endMin 은 시작한 날 0시부터 센 분이라 1440을 넘을 수 있음
+  const endMin = endAfterStart(startMin, parseMinutes(end));
+  const validTime = startMin !== null && endMin !== null;
   const effectiveTitle = todo ? todo.title : title.trim();
   const canSave = validTime && Boolean(effectiveTitle) && Boolean(dateKey) && !saving && (!repeating || repeatDates.length > 0);
 
@@ -127,7 +129,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
 
   function applyDuration(minutes: number) {
     if (startMin === null) return;
-    setEnd(formatMinutes(Math.min(DAY_MINUTES, startMin + minutes) % DAY_MINUTES));
+    setEnd(formatMinutes((startMin + minutes) % DAY_MINUTES));
   }
 
   // 시작 시간을 바꾸면 길이는 그대로 두고 끝 시간도 같이 밀어줌
@@ -136,8 +138,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
     setStart(value);
     const next = parseMinutes(value);
     if (next === null || prevStart === null || endMin === null) return;
-    const length = endMin - prevStart;
-    if (length > 0) setEnd(formatMinutes(Math.min(DAY_MINUTES, next + length) % DAY_MINUTES));
+    setEnd(formatMinutes((next + (endMin - prevStart)) % DAY_MINUTES));
   }
 
   function toggleAddToList() {
@@ -165,7 +166,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
       if (isEdit && inSeries && scope !== 'one' && seriesId) {
         // 시간을 바꿨을 때만 회차들의 시각을 바꿈 (따로 옮겨 둔 회차가 제목만 고쳐도 원래 시간으로 돌아가지 않게)
         const initialSpan = getBlockSpan(block);
-        const timeChanged = startMin !== initialSpan.startMin || endMin !== initialSpan.endMin;
+        const timeChanged = startMin !== initialSpan.startMin || endMin - startMin !== spanMinutes(initialSpan);
         await updateTimeBlockSeries(seriesId, scopeFrom, { ...seriesFields, ...(timeChanged ? { startMin, endMin } : {}) });
         // 날짜 변경은 이 블록에만 적용
         if (dateKey !== initialSpan.dateKey) await updateTimeBlock(block.id, { startAt: range.startAt, endAt: range.endAt });
@@ -213,14 +214,14 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
 
   return (
     <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-panel max-w-md" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={isEdit ? '타임박스 수정' : '타임박스 추가'} className="modal-panel max-w-md" onClick={e => e.stopPropagation()}>
         <div className="px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Timer size={16} className="text-leaf-600 dark:text-leaf-400" />
             <h2 className="text-base font-bold text-gray-900 dark:text-white">{isEdit ? '타임박스 수정' : '타임박스 추가'}</h2>
           </div>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+            className="w-8 h-8 touch:w-11 touch:h-11 touch:-mr-2 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={17} />
           </button>
         </div>
@@ -266,24 +267,24 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
             {!todo && !picking && !noTodoLink && (
               <div className="mt-2.5">
                 <button type="button" role="checkbox" aria-checked={addToList} onClick={toggleAddToList}
-                  className="flex items-center gap-2 text-13px text-gray-700 dark:text-gray-200">
+                  className="flex items-center gap-2 touch:min-h-[40px] text-13px text-gray-700 dark:text-gray-200">
                   <span className={`w-4 h-4 rounded-[5px] border-[1.5px] flex items-center justify-center transition-colors ${
-                    addToList ? 'bg-leaf-600 border-leaf-600 dark:bg-leaf-500 dark:border-leaf-500' : 'border-gray-300 dark:border-gray-600'
+                    addToList ? 'bg-leaf-600 border-leaf-600 dark:bg-leaf-500 dark:border-leaf-500' : 'border-gray-400 dark:border-gray-500'
                   }`}>
                     {addToList && <Check size={10} className="text-white" strokeWidth={3.2} />}
                   </span>
                   할 일 목록에도 추가
-                  <span className="text-xs text-gray-400 dark:text-gray-500">
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
                     {dateKey ? `${format(parseISO(dateKey), 'M월 d일')} 할 일로` : ''}
                   </span>
                 </button>
-                {addToList && categories.length > 0 && (
+                {addToList && activeCategories.length > 0 && (
                   <div className="mt-2 ml-6 flex flex-wrap gap-1.5" role="radiogroup" aria-label="할 일 카테고리">
-                    {[{ id: null as string | null, name: '분류 없음', color: '#9DA397' }, ...categories].map(cat => {
+                    {[{ id: null as string | null, name: '분류 없음', color: '#9DA397' }, ...activeCategories].map(cat => {
                       const active = listCategoryId === cat.id;
                       return (
                         <button key={cat.id ?? '__none__'} type="button" role="radio" aria-checked={active} onClick={() => { setListCategoryId(cat.id); setListSubcategoryId(null); }}
-                          className={`flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium ring-1 ring-inset transition-colors ${
+                          className={`flex items-center gap-1.5 h-7 touch:h-9 px-2.5 touch:px-3 rounded-full text-xs font-medium ring-1 ring-inset transition-colors ${
                             active
                               ? 'ring-leaf-500 bg-leaf-50 dark:bg-leaf-900/30 text-gray-900 dark:text-white'
                               : 'ring-gray-200 dark:ring-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -302,7 +303,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
                       const active = listSubcategoryId === sc.id;
                       return (
                         <button key={sc.id ?? '__none__'} type="button" role="radio" aria-checked={active} onClick={() => setListSubcategoryId(sc.id)}
-                          className={`h-7 px-2.5 rounded-full text-xs font-medium ring-1 ring-inset transition-colors ${
+                          className={`h-7 touch:h-9 px-2.5 touch:px-3 rounded-full text-xs font-medium ring-1 ring-inset transition-colors ${
                             active
                               ? 'ring-leaf-500 bg-leaf-50 dark:bg-leaf-900/30 text-gray-900 dark:text-white'
                               : 'ring-gray-200 dark:ring-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -322,7 +323,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
             <input type="date" value={dateKey} onChange={e => setDateKey(e.target.value)} aria-label="날짜" className={inputCls} />
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
               <input type="time" step={300} value={start} onChange={e => changeStart(e.target.value)} aria-label="시작 시간" className={`${inputCls} min-w-0`} />
-              <span className="text-gray-400 text-sm" aria-hidden>–</span>
+              <span className="text-gray-500 dark:text-gray-400 text-sm" aria-hidden>–</span>
               <input type="time" step={300} value={end} onChange={e => setEnd(e.target.value)} aria-label="끝 시간" className={`${inputCls} min-w-0`} />
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -330,7 +331,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
                 const active = validTime && endMin! - startMin! === d;
                 return (
                   <button key={d} onClick={() => applyDuration(d)}
-                    className={`h-7 px-2.5 rounded-full text-xs font-medium ring-1 ring-inset transition-colors ${
+                    className={`h-7 touch:h-9 px-2.5 touch:px-3 rounded-full text-xs font-medium ring-1 ring-inset transition-colors ${
                       active
                         ? 'bg-leaf-600 ring-leaf-600 text-white'
                         : 'ring-gray-200 dark:ring-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -340,7 +341,9 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
                 );
               })}
               <span className={`ml-auto text-xs tabular-nums ${validTime ? 'text-gray-500 dark:text-gray-400' : 'text-red-500'}`}>
-                {validTime ? durationLabel(endMin! - startMin!) : '끝 시간이 시작보다 늦어야 해요'}
+                {!validTime ? '끝 시간을 시작 시간과 다르게 정해 주세요'
+                  : endMin! > DAY_MINUTES ? `${endLabel(endMin!)}까지 · ${durationLabel(endMin! - startMin!)}`
+                  : durationLabel(endMin! - startMin!)}
               </span>
             </div>
             {isEdit && (
@@ -355,10 +358,10 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
           {!todo && !willAddToList && (
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-gray-500 dark:text-gray-400 w-10">색</span>
-              <div className="flex gap-1.5 flex-wrap">
+              <div className="flex gap-1.5 touch:gap-3 flex-wrap">
                 {BLOCK_COLORS.map(c => (
                   <button key={c} onClick={() => setColor(c)} aria-label={`색 ${c}`} aria-pressed={color === c}
-                    className={`w-6 h-6 rounded-full transition-transform ${color === c ? 'ring-2 ring-offset-2 ring-gray-400 dark:ring-offset-gray-900 scale-110' : 'hover:scale-110'}`}
+                    className={`relative touch:after:absolute touch:after:-inset-1.5 touch:after:content-[''] w-6 h-6 rounded-full transition-transform ${color === c ? 'ring-2 ring-offset-2 ring-gray-400 dark:ring-offset-gray-900 scale-110' : 'hover:scale-110'}`}
                     style={{ backgroundColor: c }} />
                 ))}
               </div>
@@ -388,7 +391,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
               <div className="flex-1 grid grid-cols-4 gap-0.5 p-0.5 rounded-lg bg-gray-100 dark:bg-gray-800" role="radiogroup" aria-label="알림">
                 {REMIND_OPTIONS.map(opt => (
                   <button key={String(opt.value)} role="radio" aria-checked={remind === opt.value} onClick={() => setRemind(opt.value)}
-                    className={`h-7 rounded-md text-12.5px transition-all ${
+                    className={`h-7 touch:h-9 rounded-md text-12.5px transition-all ${
                       remind === opt.value
                         ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-semibold shadow-sm'
                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 font-medium'

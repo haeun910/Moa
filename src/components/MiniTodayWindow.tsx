@@ -56,7 +56,7 @@ export default function MiniTodayHost() {
 }
 
 function MiniToday() {
-  const { todos, schedules, categories, subcategories, settings, toggleTodo, addTodo } = useApp();
+  const { activeTodos: todos, schedules, categories, subcategories, settings, toggleTodo, updateTodo, addTodo } = useApp(); // 홈과 같이 보관한 카테고리 뺌
   const now = useNow(60_000); // 자정이 지나면 다음 날로 바뀌게
   // 제목을 누르면 미니 창 안에서 바로 편집 (본 창으로 넘어가지 않아도 되게)
   const [editId, setEditId] = useState<string | null>(null);
@@ -98,8 +98,8 @@ function MiniToday() {
               {daySchedules.map(s => (
                 <li key={s.id} className="flex items-center gap-2.5 px-1 py-1.5">
                   <ScheduleCheck schedule={s} size="sm" />
-                  <span className={`flex-1 min-w-0 truncate text-13px ${s.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-100'}`}>{s.title}</span>
-                  <span className="flex-shrink-0 text-11px tabular-nums text-gray-400 dark:text-gray-500">
+                  <span className={`flex-1 min-w-0 truncate text-13px ${s.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{s.title}</span>
+                  <span className="flex-shrink-0 text-11px tabular-nums text-gray-500 dark:text-gray-400">
                     {isMultiDay(s) ? '여러 날' : s.startTime ? timeRangeLabel(s.startTime, s.endTime) : '하루 종일'}
                   </span>
                 </li>
@@ -119,25 +119,26 @@ function MiniToday() {
                 const sub = subName(t);
                 return (
                   <li key={t.id} className="flex items-start gap-2.5 px-1 py-1.5">
-                    <button type="button" onClick={() => toggleTodo(t.id)}
+                    {/* '안 하기'로 정리한 할 일은 누르면 다시 할 일로 (완료로 바꾸지 않음, 본 창 TodoItem과 같게) */}
+                    <button type="button" onClick={() => { void (t.skipped ? updateTodo(t.id, { skipped: false }) : toggleTodo(t.id)); }}
                       aria-label={t.skipped ? `${t.title} 안 하기 취소` : t.completed ? `${t.title} 완료 취소` : `${t.title} 완료 처리`}
                       className={`flex-shrink-0 mt-px w-[17px] h-[17px] rounded-[5px] border-[1.5px] flex items-center justify-center transition-colors active:scale-90 ${
                         t.skipped
                           ? 'bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600'
                           : t.completed
                             ? 'bg-leaf-600 border-leaf-600 dark:bg-leaf-500 dark:border-leaf-500'
-                            : 'border-gray-300 dark:border-gray-600 hover:border-leaf-500 hover:bg-leaf-50 dark:hover:bg-leaf-900/30'
+                            : 'border-gray-400 dark:border-gray-500 hover:border-leaf-500 hover:bg-leaf-50 dark:hover:bg-leaf-900/30'
                       }`}
                       style={!t.completed && !t.skipped && g.color ? { borderColor: `${g.color}99` } : undefined}>
-                      {t.skipped ? <Minus size={11} className="text-gray-400" strokeWidth={3} /> : t.completed && <Check size={11} className="text-white" strokeWidth={3} />}
+                      {t.skipped ? <Minus size={11} className="text-gray-500 dark:text-gray-400" strokeWidth={3} /> : t.completed && <Check size={11} className="text-white" strokeWidth={3} />}
                     </button>
                     <button type="button" onClick={() => setEditId(t.id)} title="눌러서 편집"
-                      className={`flex-1 min-w-0 text-left text-13px leading-[1.45] break-words rounded-sm hover:underline decoration-gray-300 dark:decoration-gray-600 underline-offset-2 ${t.completed || t.skipped ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>
+                      className={`flex-1 min-w-0 text-left text-13px leading-[1.45] break-words rounded-sm hover:underline decoration-gray-300 dark:decoration-gray-600 underline-offset-2 ${t.completed || t.skipped ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>
                       {t.title}
                       {/* inline-block: 끝낸 할 일의 취소선이 하위 카테고리 이름까지 번지지 않게 */}
-                      {sub && <span className="inline-block ml-1.5 text-11px text-gray-400 dark:text-gray-500">{sub}</span>}
+                      {sub && <span className="inline-block ml-1.5 text-11px text-gray-500 dark:text-gray-400">{sub}</span>}
                     </button>
-                    {t.startTime && <span className="flex-shrink-0 mt-0.5 text-11px tabular-nums text-gray-400 dark:text-gray-500">{t.startTime}</span>}
+                    {t.startTime && <span className="flex-shrink-0 mt-0.5 text-11px tabular-nums text-gray-500 dark:text-gray-400">{t.startTime}</span>}
                   </li>
                 );
               })}
@@ -146,7 +147,7 @@ function MiniToday() {
         ))}
 
         {list.length === 0 && daySchedules.length === 0 && (
-          <p className="px-1 py-6 text-center text-13px text-gray-400 dark:text-gray-500">오늘 할 일이 없어요.<br />아래에 적어 보세요.</p>
+          <p className="px-1 py-6 text-center text-13px text-gray-500 dark:text-gray-400">오늘 할 일이 없어요.<br />아래에 적어 보세요.</p>
         )}
       </main>
 
@@ -182,7 +183,7 @@ function MiniToasts() {
 }
 
 function QuickAdd({ date, onAdd }: { date: string; onAdd: ReturnType<typeof useApp>['addTodo'] }) {
-  const { categories, subcategories } = useApp();
+  const { activeCategories: categories, subcategories } = useApp(); // 보관한 카테고리는 고르는 칸에서 뺌
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(() => {

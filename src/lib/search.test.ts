@@ -62,4 +62,20 @@ describe('snippet', () => {
     expect(findMatch('Weekly Report', 'REP')).toEqual([7, 10]);
     expect(findMatch('장보기', '회의')).toBeNull();
   });
+
+  it('직접 만든 D-Day와 목표도 찾음 (할 일에서 온 D-Day는 할 일 결과에만)', () => {
+    const ddays = [
+      { id: 'd1', title: '토익 시험', targetDate: '2026-11-01' },
+      { id: 'd2', title: '토익 접수 마감', targetDate: '2026-10-01' },
+      { id: 'todo:t1', title: '토익 모의고사', targetDate: '2026-10-20', fromTodoId: 't1' },
+    ];
+    const goals = [
+      { id: 'g1', month: '2026-09', title: '토익 800점', completed: true, sortOrder: 0 },
+      { id: 'g2', month: '2026-10', title: '토익 900점', completed: false, sortOrder: 0 },
+    ];
+    const r = search('토익', { todos: [], schedules: [], notes: [], ddays, goals }, '2026-10-17');
+    expect(r.ddays.map(d => d.id)).toEqual(['d1', 'd2']); // 다가오는 것 먼저, 지난 것은 뒤
+    expect(r.goals.map(g => g.id)).toEqual(['g2', 'g1']); // 최근 달 먼저
+    expect(search('ㅌㅇ', { todos: [], schedules: [], notes: [], ddays, goals }, '2026-10-17').ddays).toHaveLength(2);
+  });
 });

@@ -1,8 +1,8 @@
-import CalendarViewTabs from '../components/CalendarViewTabs';
+import MobileCalendarHeader from '../components/mobile/MobileCalendarHeader';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Flag, Plus, ListChecks, PanelRightClose, PanelRightOpen, Repeat, X } from 'lucide-react';
-import { addDays, addWeeks, eachDayOfInterval, endOfWeek, format, parseISO, startOfWeek } from 'date-fns';
+import { addDays, addWeeks, eachDayOfInterval, endOfWeek, format, parseISO, startOfWeek, subDays } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { useApp } from '../context/AppContext';
 import { useNow } from '../hooks/useNow';
@@ -13,12 +13,13 @@ import TodoPicker from '../components/TodoPicker';
 import ScheduleModal from '../components/ScheduleModal';
 import DDayModal from '../components/DDayModal';
 import TodoModal from '../components/TodoModal';
+import { weekRangeTitle } from '../lib/calendarStyle';
 import { buildAgenda } from '../lib/agenda';
 import type { AgendaAllDay, AgendaTimed } from '../lib/agenda';
 import {
   DAY_MINUTES, DEFAULT_BLOCK_MINUTES, SNAP_MINUTES,
   blockColor, blockDone, blockTitle, clamp, durationLabel, findFreeSlot, formatMinutes,
-  getBlockSpan, layoutOverlaps, minutesNow, parseMinutes, snapMinutes, spanToRange,
+  getBlockSpan, getBlockSpans, layoutOverlaps, minutesNow, parseMinutes, snapMinutes, spanMinutes, spanToRange, splitSpan,
 } from '../lib/timebox';
 import type { BlockSpan } from '../lib/timebox';
 import { timeRangeEnd } from '../lib/timeRange';
@@ -38,8 +39,10 @@ const PANEL_PREF_KEY = 'timebox-panel-open';
 type Drag =
   | { kind: 'create'; dateKey: string; anchor: number; current: number }
   | { kind: 'move'; id: string; dateKey: string; startMin: number; duration: number; grab: number; originX: number; originY: number; active: boolean;
+      crossing?: boolean; // 자정을 넘기는 블록: 넘긴 채로 옮길 수 있게 시작 시각만 그날 안에 두면 됨
       touch?: boolean; fromDateKey?: string; fromStartMin?: number } // touch: 꾹 눌러서 시작한 손가락 끌기
-  | { kind: 'resize'; id: string; dateKey: string; startMin: number; endMin: number }
+  // head: 자정을 넘긴 블록의 다음 날 부분을 끌 때, 블록이 시작한 날과 분 (dateKey/startMin/endMin 은 끄는 칸 = 다음 날 기준)
+  | { kind: 'resize'; id: string; dateKey: string; startMin: number; endMin: number; head?: { dateKey: string; startMin: number } }
   | { kind: 'todo'; todo: Todo; x: number; y: number; originX: number; originY: number; active: boolean; target: { dateKey: string; startMin: number } | null };
 
 type ModalState = { block: TimeBlock } | { draft: TimeBlockDraft };
@@ -84,7 +87,8 @@ export default function TimeboxPage() {
   const visibleDays = isWide ? days : [focusDay];
   const weekStartKey = days[0];
 
-  useEffect(() => { ensureTimeBlocksFrom(weekStartKey); }, [weekStartKey, ensureTimeBlocksFrom]);
+  // 주 첫날의 전날 밤에 시작해 자정을 넘긴 블록도 보이게 하루 앞부터 불러옴
+  useEffect(() => { ensureTimeBlocksFrom(format(subDays(parseISO(weekStartKey), 1), 'yyyy-MM-dd')); }, [weekStartKey, ensureTimeBlocksFrom]);
 
   // 처음 열면 지금 시각(이번 주가 아니면 아침 7시) 근처로 스크롤
   useLayoutEffect(() => {
@@ -100,9 +104,11 @@ export default function TimeboxPage() {
   const spansByDay = useMemo(() => {
     const map = new Map<string, { block: TimeBlock; span: BlockSpan }[]>();
     for (const block of timeblocks) {
-      const span = getBlockSpan(block);
-      if (!map.has(span.dateKey)) map.set(span.dateKey, []);
-      map.get(span.dateKey)!.push({ block, span });
+      // 자정을 넘기는 블록은 시작한 날과 다음 날 칸에 나눠서 그림
+      for (const span of getBlockSpans(block)) {
+        if (!map.has(span.dateKey)) map.set(span.dateKey, []);
+        map.get(span.dateKey)!.push({ block, span });
+      }
     }
     return map;
   }, [timeblocks]);
@@ -114,29 +120,42 @@ export default function TimeboxPage() {
     [weekStartKey, todayKey, todos, schedules, ddays, timeblocks, categories],
   );
 
-  // 끄는 동안에는 옮겨질 위치를 미리 보여줌
-  function displaySpan(block: TimeBlock, span: BlockSpan): BlockSpan {
+  // 끄는 동안에는 옮겨질 위치를 미리 보여줌 (자정을 넘기면 다음 날 칸에도)
+  function displaySpans(block: TimeBlock, span: BlockSpan): BlockSpan[] {
     if (drag?.kind === 'move' && drag.active && drag.id === block.id) {
-      return { dateKey: drag.dateKey, startMin: drag.startMin, endMin: drag.startMin + drag.duration };
+      return span.tail ? [] : splitSpan(drag.dateKey, drag.startMin, drag.startMin + drag.duration);
     }
     if (drag?.kind === 'resize' && drag.id === block.id) {
-      return { dateKey: drag.dateKey, startMin: drag.startMin, endMin: drag.endMin };
+      if (!drag.head) return [{ dateKey: drag.dateKey, startMin: drag.startMin, endMin: drag.endMin }];
+      return [span.tail ? { ...span, endMin: drag.endMin } : { ...span, overflowMin: drag.endMin }];
     }
-    return span;
+    return [span];
+  }
+
+  function blockTimes(block: TimeBlock): string[] {
+    if (drag?.kind === 'move' && drag.active && drag.id === block.id) return clockTimes(drag.startMin, drag.startMin + drag.duration);
+    if (drag?.kind === 'resize' && drag.id === block.id) {
+      return drag.head ? clockTimes(drag.head.startMin, DAY_MINUTES + drag.endMin) : clockTimes(drag.startMin, drag.endMin);
+    }
+    const head = getBlockSpan(block);
+    return clockTimes(head.startMin, head.endMin + (head.overflowMin ?? 0));
   }
 
   const displayByDay = new Map<string, { block: TimeBlock; span: BlockSpan }[]>();
   for (const items of spansByDay.values()) {
     for (const { block, span } of items) {
-      const shown = displaySpan(block, span);
-      if (!displayByDay.has(shown.dateKey)) displayByDay.set(shown.dateKey, []);
-      displayByDay.get(shown.dateKey)!.push({ block, span: shown });
+      for (const shown of displaySpans(block, span)) {
+        if (!displayByDay.has(shown.dateKey)) displayByDay.set(shown.dateKey, []);
+        displayByDay.get(shown.dateKey)!.push({ block, span: shown });
+      }
     }
   }
 
+  // 이번 주 합계: 시간은 이 주에 보이는 만큼, 개수는 블록 수 (다음 날로 넘어간 부분은 따로 세지 않음)
   const weekItems = days.flatMap(d => spansByDay.get(d) ?? []);
   const weekPlanned = weekItems.reduce((sum, { span }) => sum + (span.endMin - span.startMin), 0);
-  const weekDone = weekItems.filter(({ block }) => blockDone(block, todosById)).length;
+  const weekBlocks = weekItems.filter(({ span }) => !span.tail);
+  const weekDone = weekBlocks.filter(({ block }) => blockDone(block, todosById)).length;
 
   // ── 좌표 → (날짜, 분) ────────────────────────────────
   function minuteInColumn(dateKey: string, clientY: number): number | null {
@@ -183,7 +202,7 @@ export default function TimeboxPage() {
         const dateKey = dayAtX(e.clientX) ?? d.dateKey;
         const min = minuteInColumn(dateKey, e.clientY);
         if (min === null) return;
-        setDragState({ ...d, active: true, dateKey, startMin: clamp(snapMinutes(min - d.grab), 0, DAY_MINUTES - d.duration) });
+        setDragState({ ...d, active: true, dateKey, startMin: clamp(snapMinutes(min - d.grab), 0, d.crossing ? DAY_MINUTES - SNAP_MINUTES : DAY_MINUTES - d.duration) });
       } else if (d.kind === 'resize') {
         const min = minuteInColumn(d.dateKey, e.clientY);
         if (min !== null) setDragState({ ...d, endMin: clamp(snapMinutes(min), d.startMin + SNAP_MINUTES, DAY_MINUTES) });
@@ -222,7 +241,7 @@ export default function TimeboxPage() {
         updateTimeBlock(d.id, spanToRange(d.dateKey, d.startMin, d.startMin + d.duration));
       } else if (d.kind === 'resize') {
         suppressNextClick();
-        updateTimeBlock(d.id, spanToRange(d.dateKey, d.startMin, d.endMin));
+        updateTimeBlock(d.id, d.head ? spanToRange(d.head.dateKey, d.head.startMin, DAY_MINUTES + d.endMin) : spanToRange(d.dateKey, d.startMin, d.endMin));
       } else if (d.kind === 'todo' && d.active) {
         suppressNextClick();
         if (d.target) {
@@ -320,6 +339,7 @@ export default function TimeboxPage() {
   function handleBlockTouchStart(e: React.TouchEvent, block: TimeBlock, span: BlockSpan) {
     if (e.touches.length !== 1 || dragRef.current) return;
     if ((e.target as HTMLElement).closest('button, [data-resize]')) return;
+    if (span.tail) return; // 다음 날로 넘어간 부분은 옮기지 않음 (누르면 편집 창)
     const { clientX: x, clientY: y } = e.touches[0];
     touchSessionRef.current?.start(e.target);
     const timer = window.setTimeout(() => {
@@ -327,7 +347,7 @@ export default function TimeboxPage() {
       const min = minuteInColumn(span.dateKey, y) ?? span.startMin;
       setDragState({
         kind: 'move', id: block.id, dateKey: span.dateKey, startMin: span.startMin,
-        duration: span.endMin - span.startMin, grab: min - span.startMin,
+        duration: spanMinutes(span), crossing: !!span.overflowMin, grab: min - span.startMin,
         originX: x, originY: y, active: true, touch: true, fromDateKey: span.dateKey, fromStartMin: span.startMin,
       });
       try { navigator.vibrate?.(12); } catch { /* 진동이 없는 기기 */ }
@@ -362,10 +382,11 @@ export default function TimeboxPage() {
     if ((e.target as HTMLElement).closest('button, [data-resize]')) return;
     e.stopPropagation();
     e.preventDefault();
+    if (span.tail) return; // 다음 날로 넘어간 부분은 옮기지 않음 (누르면 편집 창)
     const min = minuteInColumn(span.dateKey, e.clientY) ?? span.startMin;
     setDragState({
       kind: 'move', id: block.id, dateKey: span.dateKey, startMin: span.startMin,
-      duration: span.endMin - span.startMin, grab: min - span.startMin,
+      duration: spanMinutes(span), crossing: !!span.overflowMin, grab: min - span.startMin,
       originX: e.clientX, originY: e.clientY, active: false,
     });
   }
@@ -375,7 +396,8 @@ export default function TimeboxPage() {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    setDragState({ kind: 'resize', id: block.id, dateKey: span.dateKey, startMin: span.startMin, endMin: span.endMin });
+    const head = span.tail ? getBlockSpan(block) : undefined;
+    setDragState({ kind: 'resize', id: block.id, dateKey: span.dateKey, startMin: span.startMin, endMin: span.endMin, head: head && { dateKey: head.dateKey, startMin: head.startMin } });
   }
 
   function handleTodoDragStart(e: React.PointerEvent, todo: Todo) {
@@ -455,16 +477,32 @@ export default function TimeboxPage() {
     <div className={`flex flex-col h-[100svh] pb-[62px] lg:pb-0 ${dragging ? `select-none ${dragCursor}` : ''}`}>
       {/* ── 머리글 ── */}
       <header className="flex-shrink-0 px-4 sm:px-6 xl:px-8 pt-5 sm:pt-7 pb-3">
+        {!isDesktop ? (
+          <>
+            {/* 폰·태블릿: 달력과 같은 머리글 (큰 제목 + 앞뒤 이동, 오늘, 할 일 넣기, 보기 바꾸기) */}
+            <MobileCalendarHeader
+              title={weekRangeTitle(parseISO(days[0]), parseISO(days[6]))}
+              view="timebox" prevLabel="이전 주" nextLabel="다음 주"
+              onPrev={() => shiftWeek(-1)} onNext={() => shiftWeek(1)} onToday={goToday}
+              extra={
+                <button type="button" onClick={() => setSheetOpen(true)} aria-label="할 일 넣기" title="할 일 넣기" className="m-icon-btn">
+                  <ListChecks size={21} />
+                </button>
+              }
+            />
+            {weekItems.length > 0 && (
+              <p className="pl-1 text-13px text-gray-500 dark:text-gray-400 tabular-nums">계획 {durationLabel(weekPlanned)} · 완료 {weekDone}/{weekBlocks.length}</p>
+            )}
+          </>
+        ) : (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex items-center gap-2 min-w-0">
             <div className="min-w-0">
-              {/* 폰·태블릿은 하단 탭에 타임박스가 없어서, 달력의 월·주와 오가는 전환을 제목 자리에 둠 */}
-              <div className="lg:hidden mb-1"><CalendarViewTabs value="timebox" /></div>
-              <h1 className="page-title hidden lg:block">타임박스</h1>
+              <h1 className="page-title">타임박스</h1>
               <p className="page-subtitle">
                 {weekLabel}
                 {weekItems.length > 0 && (
-                  <span className="text-gray-400 dark:text-gray-500"> · 계획 {durationLabel(weekPlanned)} · 완료 {weekDone}/{weekItems.length}</span>
+                  <span className="text-gray-500 dark:text-gray-400"> · 계획 {durationLabel(weekPlanned)} · 완료 {weekDone}/{weekBlocks.length}</span>
                 )}
               </p>
             </div>
@@ -473,29 +511,21 @@ export default function TimeboxPage() {
             <button onClick={() => shiftWeek(-1)} aria-label="이전 주" className="btn-icon"><ChevronLeft size={18} /></button>
             <button onClick={() => shiftWeek(1)} aria-label="다음 주" className="btn-icon"><ChevronRight size={18} /></button>
             <button onClick={goToday} className="btn-secondary h-8 px-3 text-13px">오늘</button>
-            {isDesktop && (
-              <button onClick={openNewBlock} className="btn-primary h-8 px-3 text-13px">
-                <Plus size={15} strokeWidth={2.4} />
-                추가
-              </button>
-            )}
-            {isDesktop ? (
-              <button onClick={togglePanel} aria-label={panelOpen ? '할 일 패널 닫기' : '할 일 패널 열기'} title={panelOpen ? '할 일 패널 닫기' : '할 일 패널 열기'}
-                className="btn-secondary w-8 h-8">
-                {panelOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-              </button>
-            ) : (
-              <button onClick={() => setSheetOpen(true)} className="btn-secondary h-8 px-3 text-13px">
-                <ListChecks size={15} className="text-leaf-600 dark:text-leaf-400" />
-                할 일 넣기
-              </button>
-            )}
+            <button onClick={openNewBlock} className="btn-primary h-8 px-3 text-13px">
+              <Plus size={15} strokeWidth={2.4} />
+              추가
+            </button>
+            <button onClick={togglePanel} aria-label={panelOpen ? '할 일 패널 닫기' : '할 일 패널 열기'} title={panelOpen ? '할 일 패널 닫기' : '할 일 패널 열기'}
+              className="btn-secondary w-8 h-8">
+              {panelOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+            </button>
           </div>
         </div>
+        )}
 
         {/* 좁은 화면: 이번 주 7일 중 하루 고르기 */}
         {!isWide && (
-          <div className="mt-4 grid grid-cols-7 gap-1" role="tablist" aria-label="요일 선택">
+          <div className="mt-2 lg:mt-4 grid grid-cols-7 gap-1" role="tablist" aria-label="요일 선택">
             {days.map(dateKey => {
               const day = parseISO(dateKey);
               const selected = dateKey === focusDay;
@@ -503,10 +533,10 @@ export default function TimeboxPage() {
               const count = (spansByDay.get(dateKey)?.length ?? 0) + (agenda.get(dateKey)?.timed.length ?? 0) + (agenda.get(dateKey)?.allDay.length ?? 0);
               return (
                 <button key={dateKey} role="tab" aria-selected={selected} onClick={() => setFocusDay(dateKey)}
-                  className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-0.5 min-h-[52px] py-1.5 rounded-xl transition-colors ${
                     selected ? 'bg-leaf-600 dark:bg-leaf-500 text-white' : 'hover:bg-gray-100 dark:hover:bg-gray-800'
                   }`}>
-                  <span className={`text-10.5px font-medium ${selected ? 'text-white/80' : 'text-gray-400 dark:text-gray-500'}`}>
+                  <span className={`text-10.5px font-medium ${selected ? 'text-white/80' : 'text-gray-500 dark:text-gray-400'}`}>
                     {format(day, 'EEEEE', { locale: ko })}
                   </span>
                   <span className={`text-15px font-bold tabular-nums leading-tight ${
@@ -537,7 +567,7 @@ export default function TimeboxPage() {
                 return (
                   <div key={dateKey} className="flex-1 min-w-0 border-l border-gray-100 dark:border-gray-800 px-2 py-2">
                     <div className="flex items-center gap-1.5">
-                      <span className={`text-11px font-semibold ${isToday ? 'text-leaf-700 dark:text-leaf-300' : 'text-gray-400 dark:text-gray-500'}`}>
+                      <span className={`text-11px font-semibold ${isToday ? 'text-leaf-700 dark:text-leaf-300' : 'text-gray-500 dark:text-gray-400'}`}>
                         {format(day, 'EEE', { locale: ko })}
                       </span>
                       <span className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1 rounded-full text-13px font-bold tabular-nums ${
@@ -546,7 +576,7 @@ export default function TimeboxPage() {
                         {format(day, 'd')}
                       </span>
                     </div>
-                    <p className="text-10.5px tabular-nums text-gray-400 dark:text-gray-500 mt-0.5 truncate">
+                    <p className="text-10.5px tabular-nums text-gray-500 dark:text-gray-400 mt-0.5 truncate">
                       {planned ? durationLabel(planned) : ' '}
                     </p>
                     <AllDayChips items={agenda.get(dateKey)?.allDay ?? []} onClick={handleAllDayClick} compact />
@@ -569,7 +599,7 @@ export default function TimeboxPage() {
               {/* 시간 눈금 */}
               <div className="relative w-12 flex-shrink-0">
                 {HOURS.slice(1).map(h => (
-                  <span key={h} className="absolute right-2 -translate-y-1/2 text-10.5px tabular-nums text-gray-400 dark:text-gray-500"
+                  <span key={h} className="absolute right-2 -translate-y-1/2 text-10.5px tabular-nums text-gray-500 dark:text-gray-400"
                     style={{ top: h * HOUR_PX }}>
                     {formatMinutes(h * 60)}
                   </span>
@@ -612,6 +642,7 @@ export default function TimeboxPage() {
                         key={block.id}
                         block={block}
                         span={span}
+                        times={blockTimes(block)}
                         layout={layout.get(block.id) ?? { col: 0, cols: 1 }}
                         title={blockTitle(block, todosById)}
                         color={blockColor(block, todosById, categoriesById)}
@@ -694,7 +725,7 @@ export default function TimeboxPage() {
       {/* 좁은 화면: 할 일 고르기 시트 */}
       {sheetOpen && (
         <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) setSheetOpen(false); }}>
-          <div className="modal-panel max-w-md h-[70svh] sm:h-[560px]">
+          <div role="dialog" aria-modal="true" aria-label="할 일 넣기" className="modal-panel max-w-md h-[70svh] sm:h-[560px]">
             <div className="px-5 pt-5 pb-3 flex items-center justify-between flex-shrink-0">
               <div>
                 <h2 className="text-base font-bold text-gray-900 dark:text-white">할 일 넣기</h2>
@@ -725,9 +756,15 @@ export default function TimeboxPage() {
   );
 }
 
+// 블록의 실제 시작·끝 시각. 끄는 중에는 옮겨질 시각
+function clockTimes(startMin: number, endMin: number): string[] {
+  return [formatMinutes(startMin), formatMinutes(endMin > DAY_MINUTES ? endMin - DAY_MINUTES : endMin)];
+}
+
 interface BlockViewProps {
   block: TimeBlock;
   span: BlockSpan;
+  times: string[]; // 블록의 실제 시작·끝 시각 (자정을 넘겨도 두 칸 모두 같은 시각을 보여줌)
   layout: { col: number; cols: number };
   title: string;
   color: string;
@@ -742,7 +779,7 @@ interface BlockViewProps {
   onToggle: () => void;
 }
 
-function BlockView({ block, span, layout, title, color, done, isNow, isPast, lifted, onPointerDown, onTouchStart, onResizePointerDown, onClick, onToggle }: BlockViewProps) {
+function BlockView({ block, span, times, layout, title, color, done, isNow, isPast, lifted, onPointerDown, onTouchStart, onResizePointerDown, onClick, onToggle }: BlockViewProps) {
   const height = Math.max((span.endMin - span.startMin) * MIN_PX, 18);
   const roomy = height >= 40;
   // 겹치는 블록은 칸을 똑같이 나누면 너무 좁아져서, 앞 블록을 넓게 두고 뒤 블록이 위에 살짝 겹쳐 올라오게 함
@@ -778,7 +815,7 @@ function BlockView({ block, span, layout, title, color, done, isNow, isPast, lif
         <button
           onClick={e => { e.stopPropagation(); onToggle(); }}
           aria-label={done ? '완료 취소' : '완료'}
-          className={`flex-shrink-0 -m-1.5 p-1.5 ${roomy ? '' : 'hidden sm:block'}`}
+          className={`flex-shrink-0 -m-1.5 p-1.5 ${roomy ? 'touch:-m-2.5 touch:p-2.5' : 'hidden sm:block'}`}
         >
           <span className="w-4 h-4 sm:w-3.5 sm:h-3.5 mt-px rounded-[4px] border-[1.5px] flex items-center justify-center bg-white/70 dark:bg-gray-900/50"
             style={{ borderColor: color, backgroundColor: done ? color : undefined }}>
@@ -794,15 +831,17 @@ function BlockView({ block, span, layout, title, color, done, isNow, isPast, lif
             {title}
           </p>
           {roomy && (
-            <p className="flex items-center gap-1 text-10.5px tabular-nums text-gray-600 dark:text-gray-300 truncate">
-              {formatMinutes(span.startMin)} – {formatMinutes(span.endMin)}
+            // 칸이 좁으면 끝 시간이 '13:0'처럼 잘리지 않고 통째로 다음 줄로 넘어가 가려짐 (시작 시간만 보임)
+            <p className="flex flex-wrap items-center gap-x-1 h-[1.4em] leading-[1.4] overflow-hidden text-10.5px tabular-nums text-gray-600 dark:text-gray-300">
+              <span className="whitespace-nowrap">{times[0]}</span>
+              <span className="whitespace-nowrap">– {times[1]}</span>
               {block.seriesId && <Repeat size={9} className="flex-shrink-0" aria-label="반복" />}
             </p>
           )}
         </div>
       </div>
-      {/* 아래 끝을 끌어서 길이 조절 */}
-      <div
+      {/* 아래 끝을 끌어서 길이 조절 (자정을 넘긴 블록은 다음 날 칸의 끝에서) */}
+      {!span.overflowMin && <div
         data-resize
         onPointerDown={onResizePointerDown}
         onClick={e => e.stopPropagation()}
@@ -810,7 +849,7 @@ function BlockView({ block, span, layout, title, color, done, isNow, isPast, lif
       >
         {/* 터치 화면은 손잡이를 늘 보여줌 (마우스는 올렸을 때만) */}
         <span className={`mb-[3px] w-7 h-[3px] rounded-full transition-opacity group-hover:opacity-60 ${roomy ? 'opacity-50 can-hover:opacity-0' : 'opacity-0'}`} style={{ backgroundColor: color }} />
-      </div>
+      </div>}
     </div>
   );
 }
@@ -824,7 +863,7 @@ function AllDayChips({ items, onClick, compact }: { items: AgendaAllDay[]; onCli
         const isDday = item.kind === 'dday';
         return (
           <button key={item.key} onClick={() => onClick(item)} title={`${isDday ? 'D-Day' : '일정'} · ${item.title}`}
-            className={`flex items-center gap-1 min-w-0 max-w-full px-1.5 py-0.5 rounded-md text-10.5px font-medium text-left ${
+            className={`flex items-center gap-1 min-w-0 max-w-full px-1.5 py-0.5 rounded-md text-10.5px font-medium text-left ${compact ? '' : 'touch:min-h-[36px] touch:px-2.5 touch:text-12px'} ${
               isDday
                 ? 'bg-leaf-50 text-leaf-800 dark:bg-leaf-900/30 dark:text-leaf-300'
                 : 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
@@ -887,7 +926,7 @@ function AgendaView({ item, layout, isPast, onPointerDown, onClick, onToggle }: 
             onPointerDown={e => e.stopPropagation()}
             onClick={e => { e.stopPropagation(); onToggle(); }}
             aria-label={done ? '완료 취소' : '완료'}
-            className={`flex-shrink-0 w-3.5 h-3.5 mt-px rounded-full border-[1.5px] flex items-center justify-center bg-white/70 dark:bg-gray-900/50 ${roomy ? '' : 'hidden sm:flex'}`}
+            className={`relative touch:after:absolute touch:after:-inset-3 touch:after:content-[''] flex-shrink-0 w-3.5 h-3.5 touch:w-4 touch:h-4 mt-px rounded-full border-[1.5px] flex items-center justify-center bg-white/70 dark:bg-gray-900/50 ${roomy ? '' : 'hidden sm:flex'}`}
             style={{ borderColor: color, backgroundColor: done ? color : undefined }}
           >
             {done && (

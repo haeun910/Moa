@@ -17,7 +17,7 @@ export default function TimeRangeInput({ start, end, onChange, inputClassName }:
     <div>
       <div className="flex items-center gap-1.5">
         <input type="time" value={start} onChange={e => changeStart(e.target.value)} aria-label="시작 시간" className={inputClassName} />
-        <span className="flex-shrink-0 text-gray-400 text-sm">~</span>
+        <span className="flex-shrink-0 text-gray-500 dark:text-gray-400 text-sm">~</span>
         <input type="time" value={end} onChange={e => onChange(start, e.target.value)} disabled={!start}
           aria-label="끝 시간" aria-invalid={invalid} className={`${inputClassName} disabled:opacity-40`} />
       </div>

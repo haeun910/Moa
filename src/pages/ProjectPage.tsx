@@ -1,3 +1,4 @@
+import { categoryChoices, isArchivedCategory } from '../lib/categoryArchive';
 import { useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import { ChevronLeft, ChevronDown, Flag, Plus, Pencil, CalendarDays, Shuffle, Check, AlertCircle, Trash2, Milestone } from 'lucide-react';
@@ -91,7 +92,7 @@ export default function ProjectPage() {
                         : 'bg-white dark:bg-gray-900 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 text-gray-700 dark:text-gray-300 font-medium hover:ring-gray-300 dark:hover:ring-gray-600'
                     }`}>
                     <span className="max-w-[11rem] truncate">{d.title}</span>
-                    <span className={`text-11px font-bold tabular-nums ${active ? 'text-white/75' : 'text-gray-400'}`}>{ddayLabel(diff)}</span>
+                    <span className={`text-11px font-bold tabular-nums ${active ? 'text-white/75' : 'text-gray-500 dark:text-gray-400'}`}>{ddayLabel(diff)}</span>
                   </button>
                 );
               })}
@@ -254,7 +255,7 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="text-base font-bold text-gray-900 dark:text-white truncate">{dday.title}</h2>
               <span className={`flex-shrink-0 text-11px font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
-                isPast ? 'bg-gray-100 dark:bg-gray-800 text-gray-400' : diff <= 3 ? 'bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+                isPast ? 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400' : diff <= 3 ? 'bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
               }`}>{ddayLabel(diff)}</span>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{format(parseISO(dday.targetDate), 'yyyy년 M월 d일 (EEE)', { locale: ko })}</p>
@@ -266,7 +267,7 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
           <div className="mt-4">
             <div className="flex items-baseline justify-between mb-1.5">
               <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">준비한 일 {progress.done} / {progress.total}</span>
-              <span className="text-11px text-gray-400 tabular-nums">{pct}%</span>
+              <span className="text-11px text-gray-500 dark:text-gray-400 tabular-nums">{pct}%</span>
             </div>
             <div className="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="준비 진행률">
               <div className="h-full rounded-full bg-leaf-500 transition-[width] duration-300" style={{ width: `${pct}%` }} />
@@ -325,7 +326,7 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
                 className="w-full flex items-center gap-2 px-4 py-3.5 text-left">
                 <Plus size={15} className="text-leaf-600 dark:text-leaf-400" />
                 <span className="flex-1 text-sm font-bold text-gray-900 dark:text-white">{linked.length ? '준비할 일 더하기' : '준비할 일 적기'}</span>
-                <ChevronDown size={16} className={`text-gray-400 transition-transform ${composerOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown size={16} className={`text-gray-500 dark:text-gray-400 transition-transform ${composerOpen ? 'rotate-180' : ''}`} />
               </button>
             )}
             {composerVisible && (
@@ -335,7 +336,7 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
                     aria-label="준비할 일 (한 줄에 하나씩)"
                     placeholder={'한 줄에 하나씩 적어 주세요\n예) 단어 Day 1~5 외우기\nLC 파트 1·2 문제 풀기\n실전 모의고사 1회'}
                     className="w-full px-3.5 py-3 rounded-xl bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 text-sm leading-relaxed text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 resize-y min-h-[136px]" />
-                  <p className={`mt-1 text-11.5px text-right tabular-nums ${tooManyLines ? 'text-rose-500 font-semibold' : 'text-gray-400'}`}>
+                  <p className={`mt-1 text-11.5px text-right tabular-nums ${tooManyLines ? 'text-rose-500 font-semibold' : 'text-gray-500 dark:text-gray-400'}`}>
                     {tooManyLines ? `한 번에 ${PLAN_MAX_ITEMS}개까지 나눌 수 있어요 (지금 ${lines.length}개)` : `${lines.length}개`}
                   </p>
                 </div>
@@ -385,13 +386,13 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
                       <div className="w-12 flex-shrink-0 pt-2 text-center leading-tight">
                         {date ? (
                           <>
-                            <span className={`block text-13px font-bold tabular-nums ${past ? 'text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-100'}`}>{format(parseISO(date), 'M.d')}</span>
-                            <span className={`block text-10.5px font-semibold mt-0.5 ${isToday ? 'text-leaf-700 dark:text-leaf-300' : 'text-gray-400'}`}>
+                            <span className={`block text-13px font-bold tabular-nums ${past ? 'text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{format(parseISO(date), 'M.d')}</span>
+                            <span className={`block text-10.5px font-semibold mt-0.5 ${isToday ? 'text-leaf-700 dark:text-leaf-300' : 'text-gray-500 dark:text-gray-400'}`}>
                               {isToday ? '오늘' : format(parseISO(date), 'EEE', { locale: ko })}
                             </span>
                           </>
                         ) : (
-                          <span className="block text-11px font-semibold text-gray-400">날짜<br />없음</span>
+                          <span className="block text-11px font-semibold text-gray-500 dark:text-gray-400">날짜<br />없음</span>
                         )}
                       </div>
                       <ul className="flex-1 min-w-0">
@@ -427,7 +428,7 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
                   </div>
                 ) : (
                   <div className="text-center">
-                    <button onClick={() => setConfirm('clear')} className="inline-flex items-center gap-1 text-12px text-gray-400 hover:text-rose-500 px-2 py-1">
+                    <button onClick={() => setConfirm('clear')} className="inline-flex items-center gap-1 text-12px text-gray-500 dark:text-gray-400 hover:text-rose-500 px-2 py-1">
                       <Trash2 size={12} />끝내지 않은 일 모두 지우기
                     </button>
                   </div>
@@ -452,15 +453,15 @@ function PlanRow({ todo, todayStr, maxDate, onToggle, onEdit, onMove }: {
     <li className={`flex items-center gap-2.5 py-1.5 ${todo.skipped ? 'opacity-55' : ''}`}>
       <button onClick={onToggle} aria-label={`${todo.title} ${todo.completed ? '완료 취소' : '완료'}`} className="flex-shrink-0 -m-1.5 p-1.5">
         <span className={`w-[18px] h-[18px] rounded-[6px] border-[1.5px] flex items-center justify-center transition-colors ${
-          todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-300 dark:border-gray-600 hover:border-leaf-500'
+          todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-400 dark:border-gray-500 hover:border-leaf-500'
         }`}>
           {todo.completed && <Check size={12} strokeWidth={3} className="text-white" />}
         </span>
       </button>
       <button onClick={onEdit} className="flex-1 min-w-0 text-left">
-        <span className={`block text-14px leading-snug truncate ${todo.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>{todo.title}</span>
+        <span className={`block text-14px leading-snug truncate ${todo.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>{todo.title}</span>
         {(late || todo.skipped) && (
-          <span className={`block mt-0.5 text-11px font-medium ${late ? 'text-amber-600 dark:text-amber-400' : 'text-gray-400'}`}>
+          <span className={`block mt-0.5 text-11px font-medium ${late ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}`}>
             {late ? '지난 날 못 했어요' : '안 하기로 했어요'}
           </span>
         )}
@@ -511,7 +512,7 @@ function SpreadSettings({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
                 className={`flex-1 max-w-[44px] h-9 rounded-lg text-13px font-semibold transition-colors ${
                   on
                     ? 'bg-leaf-600 text-white'
-                    : `bg-white dark:bg-gray-900 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 ${i === 0 ? 'text-rose-400' : i === 6 ? 'text-blue-400' : 'text-gray-400'}`
+                    : `bg-white dark:bg-gray-900 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 ${i === 0 ? 'text-rose-400' : i === 6 ? 'text-blue-400' : 'text-gray-500 dark:text-gray-400'}`
                 }`}>
                 {w}
               </button>
@@ -589,11 +590,12 @@ function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
       <Field label="카테고리">
         <div className="flex flex-wrap gap-1.5">
           <button onClick={() => onChange({ ...plan, categoryId: null, subcategoryId: null })} className={chip(plan.categoryId === null)}>없음</button>
-          {categories.map(c => (
+          {categoryChoices(categories, plan.categoryId).map(c => (
             <button key={c.id} onClick={() => { onChange({ ...plan, categoryId: c.id, subcategoryId: null }); setAdding(false); }}
               className={`${chip(plan.categoryId === c.id)} inline-flex items-center gap-1.5`}>
               <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: plan.categoryId === c.id ? 'rgba(255,255,255,0.85)' : c.color }} />
               {c.name}
+              {isArchivedCategory(c) && <span className="text-10px font-normal opacity-75">보관됨</span>}
             </button>
           ))}
         </div>
@@ -616,7 +618,7 @@ function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
               </span>
             ) : (
               <button onClick={() => setAdding(true)}
-                className="inline-flex items-center gap-1 px-3 h-8 rounded-lg text-xs font-medium border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 hover:text-leaf-700 hover:border-leaf-400">
+                className="inline-flex items-center gap-1 px-3 h-8 rounded-lg text-xs font-medium border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:text-leaf-700 hover:border-leaf-400">
                 <Plus size={12} />새로 만들기
               </button>
             )}

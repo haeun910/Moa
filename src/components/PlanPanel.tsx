@@ -27,7 +27,7 @@ interface Props {
 export default function PlanPanel({
   todayStr, tab, onTabChange, pickedId, onPick, draggingId, onMouseDragStart, onTouchDragStart, consumeClick, onClose,
 }: Props) {
-  const { todos, categories, subcategories, settings } = useApp();
+  const { activeTodos: todos, categories, subcategories, settings } = useApp(); // 끝난(보관한) 카테고리는 배치할 목록에서 뺌
   const [query, setQuery] = useState('');
   const { storage, overdue, recurringOverdue } = placementLists(todos, todayStr, settings.hiddenCategoryIds);
   const source = tab === 'storage' ? storage : overdue;
@@ -55,7 +55,7 @@ export default function PlanPanel({
             : 'bg-white dark:bg-gray-900 ring-1 ring-inset ring-gray-200/80 dark:ring-gray-800 hover:ring-leaf-400 dark:hover:ring-leaf-600'
         } ${isDragging ? 'opacity-40' : ''}`}
       >
-        <GripVertical size={14} className="flex-shrink-0 text-gray-300 dark:text-gray-600 group-hover:text-gray-400" aria-hidden="true" />
+        <GripVertical size={14} className="flex-shrink-0 text-gray-400 dark:text-gray-500 group-hover:text-gray-500" aria-hidden="true" />
         <span className="flex-1 min-w-0 text-13px leading-snug text-gray-800 dark:text-gray-100 break-words">{todo.title}</span>
         {tab === 'overdue' && todo.date && (
           <span className="flex-shrink-0 text-11px tabular-nums text-amber-700 dark:text-amber-400" title="원래 날짜">
@@ -63,7 +63,7 @@ export default function PlanPanel({
           </span>
         )}
         {todo.startTime && (
-          <span className="flex-shrink-0 text-11px tabular-nums text-gray-400">{todo.startTime}</span>
+          <span className="flex-shrink-0 text-11px tabular-nums text-gray-500 dark:text-gray-400">{todo.startTime}</span>
         )}
       </button>
     );
@@ -98,13 +98,13 @@ export default function PlanPanel({
                   : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
               }`}>
               {label}
-              <span className={`tabular-nums text-12px ${tab === value ? 'text-gray-500 dark:text-gray-300' : 'text-gray-400'}`}>{count}</span>
+              <span className={`tabular-nums text-12px ${tab === value ? 'text-gray-500 dark:text-gray-300' : 'text-gray-500 dark:text-gray-400'}`}>{count}</span>
             </button>
           ))}
         </div>
 
         <label className="mt-2 flex items-center gap-2 h-8 px-2.5 rounded-lg bg-white dark:bg-gray-800/60 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 focus-within:ring-2 focus-within:ring-leaf-500">
-          <Search size={13} className="text-gray-400 flex-shrink-0" />
+          <Search size={13} className="text-gray-500 dark:text-gray-400 flex-shrink-0" />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="할 일 검색" aria-label="옮길 할 일 검색"
             className="flex-1 min-w-0 bg-transparent text-13px text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none" />
         </label>
@@ -125,7 +125,7 @@ export default function PlanPanel({
               {q ? '찾는 할 일이 없어요' : tab === 'storage' ? '저장소가 비어 있어요' : '밀린 할 일이 없어요'}
             </p>
             {!q && tab === 'storage' && (
-              <p className="mt-1 text-12px text-gray-400 dark:text-gray-500">날짜 없이 보관한 할 일이 여기에 보여요</p>
+              <p className="mt-1 text-12px text-gray-500 dark:text-gray-400">날짜 없이 보관한 할 일이 여기에 보여요</p>
             )}
           </div>
         ) : (
@@ -158,7 +158,7 @@ export default function PlanPanel({
           </div>
         )}
         {tab === 'overdue' && recurringOverdue > 0 && (
-          <p className="mt-4 text-11.5px leading-relaxed text-gray-400 dark:text-gray-500">
+          <p className="mt-4 text-11.5px leading-relaxed text-gray-500 dark:text-gray-400">
             반복 할 일 {recurringOverdue}개는 반복 규칙이 어긋나지 않게 여기서 옮기지 않아요. 위쪽 "밀린 일"에서 정리할 수 있어요.
           </p>
         )}

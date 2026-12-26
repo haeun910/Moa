@@ -19,7 +19,7 @@ export default function PrivacyPage({ onBack }: { onBack?: () => void }) {
       </div>
 
       <div className="px-4 lg:px-8 pb-10 max-w-2xl mx-auto"><div className="rounded-xl surface px-5 sm:px-7 py-6 space-y-6 text-sm text-gray-600 dark:text-gray-400 leading-[1.75]">
-        <p className="text-xs text-gray-400 dark:text-gray-500">최종 수정일: {PRIVACY_UPDATED_AT}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">최종 수정일: {PRIVACY_UPDATED_AT}</p>
 
         <section>
           <h2 className="text-15px font-semibold tracking-[-0.015em] text-gray-900 dark:text-gray-100 mb-1.5">1. 수집하는 개인정보 항목</h2>
@@ -86,7 +86,7 @@ export default function PrivacyPage({ onBack }: { onBack?: () => void }) {
           <p className="mt-1.5">개인정보 침해에 대한 신고나 상담은 개인정보침해신고센터(privacy.kisa.or.kr, 국번 없이 118), 개인정보분쟁조정위원회(www.kopico.go.kr, 1833-6972)에 문의하실 수 있습니다.</p>
         </section>
 
-        <p className="text-xs text-gray-400 dark:text-gray-500 pt-2 border-t border-gray-100 dark:border-gray-800">
+        <p className="text-xs text-gray-500 dark:text-gray-400 pt-2 border-t border-gray-100 dark:border-gray-800">
           문의사항이 있으시면 설정 &gt; 도움 · 의견 &gt; 의견 보내기를 이용해 주세요.
         </p>
         </div>
