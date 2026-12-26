@@ -15,7 +15,7 @@ import { reportError } from '../lib/monitoring';
 import { createSerialWriter } from '../lib/serialWrites';
 import { pushBackLayer } from '../lib/backStack';
 import { dropNoteDraft, noteDraftAction, readNoteDraft } from '../lib/noteDraft';
-import { leftoverDeleteWait, restoreLeftoverDelete, setPendingDeleteOwner, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
+import { leftoverDeleteWait, setPendingDeleteOwner, settleLeftoverDelete, takeLeftoverDeletes, usePendingDeleteIds } from '../lib/pendingDelete';
 import type { PendingKind } from '../lib/pendingDelete';
 import { timeRangeEnd } from '../lib/timeRange';
 import { DAY_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanToRange } from '../lib/timebox';
@@ -1417,9 +1417,10 @@ async function finishLeftoverDeletes(): Promise<PendingKind[]> {
       } else if (entry.kind === 'schedule') await db.deleteSchedule(entry.id);
       else if (entry.kind === 'dday') await db.deleteDDay(entry.id);
       else await db.deleteMonthlyGoal(entry.id);
+      settleLeftoverDelete(entry, true);
       done.add(entry.kind);
     } catch (err) {
-      restoreLeftoverDelete(entry);
+      settleLeftoverDelete(entry, false);
       reportError(err, 'leftover delete');
     }
   }
