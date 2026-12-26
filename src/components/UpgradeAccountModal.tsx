@@ -46,11 +46,11 @@ export default function UpgradeAccountModal({ onClose, onLogin }: { onClose: () 
 
   return (
     <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-panel max-w-sm">
+      <div role="dialog" aria-modal="true" aria-label="계정 만들기" className="modal-panel max-w-sm">
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">계정 만들기</h2>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -61,7 +61,7 @@ export default function UpgradeAccountModal({ onClose, onLogin }: { onClose: () 
               <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">확인 메일을 보냈어요</p>
               <p className="text-13px text-gray-500 dark:text-gray-400 leading-relaxed">
                 <b className="text-gray-700 dark:text-gray-300">{sentTo}</b> 메일함에서 링크를 누르면 정식 계정이 돼요.
-                지금까지 적은 내용은 그대로 남아요. 그다음 <b className="text-gray-700 dark:text-gray-300">설정 › 비밀번호 변경</b>에서
+                지금까지 적은 내용은 그대로 남아요. 그다음 <b className="text-gray-700 dark:text-gray-300">설정 › 비밀번호 정하기</b>에서
                 로그인할 때 쓸 비밀번호를 정해 주세요.
               </p>
               <button onClick={onClose} className="btn-primary w-full h-10">확인</button>
@@ -77,10 +77,10 @@ export default function UpgradeAccountModal({ onClose, onLogin }: { onClose: () 
               </button>
 
               <form onSubmit={handleEmail} className="space-y-2.5">
-                <label className="block text-13px font-medium text-gray-700 dark:text-gray-300">또는 이메일로</label>
+                <label htmlFor="upgrade-email" className="block text-13px font-medium text-gray-700 dark:text-gray-300">또는 이메일로</label>
                 <div className="relative">
-                  <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com"
+                  <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+                  <input id="upgrade-email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com"
                     className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 text-sm transition-all" />
                 </div>
                 <button type="submit" disabled={loading !== null} className="btn-primary w-full h-10 disabled:opacity-50">

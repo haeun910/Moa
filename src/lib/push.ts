@@ -46,7 +46,7 @@ export async function getPushSubscription(): Promise<PushSubscription | null> {
 
 export async function enablePush(): Promise<void> {
   if (!isPushSupported()) throw new Error('이 브라우저는 알림을 지원하지 않아요.');
-  if (!isPushConfigured) throw new Error('알림 서버 설정(VAPID 키)이 아직 안 되어 있어요.');
+  if (!isPushConfigured) throw new Error('지금은 알림을 사용할 수 없어요.');
 
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('알림 권한이 허용되지 않았어요. 브라우저 설정에서 허용해주세요.');
@@ -72,10 +72,14 @@ export async function enablePush(): Promise<void> {
 }
 
 // 이 기기의 알림 끄기 (로그아웃할 때도 호출 - 다른 사람이 같은 기기로 로그인해도 이전 계정 알림이 오지 않게)
-export async function disablePush(): Promise<void> {
+// stillWanted: 서버 정리가 끝난 뒤에도 이 기기의 구독을 끊어도 되는지 (기본: 끊음).
+// 로그아웃은 이 정리를 오래 기다리지 않고 넘어가는데, 그사이 다른 계정이 같은 기기에서 알림을 다시 켰다면
+// 뒤늦게 구독을 끊어 그 계정의 알림까지 멈추면 안 됨 (구독은 계정이 아니라 브라우저에 하나뿐)
+export async function disablePush(stillWanted: () => boolean = () => true): Promise<void> {
   const sub = await getPushSubscription();
   if (!sub) return;
   await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  if (!stillWanted()) return;
   await sub.unsubscribe();
 }
 

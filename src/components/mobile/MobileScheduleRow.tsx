@@ -25,7 +25,7 @@ export default function MobileScheduleRow({ schedule, dayKey, dim, onOpen, onTog
     <li className={`m-row ${dim ? 'opacity-55' : ''}`}>
       <span className="flex-shrink-0 w-1 self-stretch my-2.5 rounded-full bg-blue-500" aria-hidden />
       <button type="button" onClick={onOpen} className="flex-1 min-w-0 min-h-[52px] py-2 flex flex-col justify-center text-left">
-        <span className={`text-base font-semibold truncate ${schedule.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>{schedule.title}</span>
+        <span className={`text-base font-semibold truncate ${schedule.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>{schedule.title}</span>
         <span className="flex items-center gap-1.5 text-13px font-semibold text-blue-500 dark:text-blue-400 tabular-nums">
           {scheduleTimeLabel(schedule, dayKey)}
           {schedule.seriesId && <Repeat size={12} aria-label="반복 일정" />}
