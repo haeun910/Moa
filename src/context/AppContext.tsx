@@ -22,6 +22,7 @@ import { consumeEcho, onOwnDelete } from '../lib/writeTracker';
 import { forgetRows, isKnownRow, rememberRows } from '../lib/rowSignature';
 import { DAY_MINUTES, SNAP_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanMinutes, spanToRange } from '../lib/timebox';
 import { applyFontScale } from '../lib/fontScale';
+import { archivedCategoryIds, isArchivedCategory, withoutArchivedTodos } from '../lib/categoryArchive';
 import type { Todo, Category, Subcategory, Note, NoteFolder, Settings, Screen, MonthlyGoal, DDay, DDayPlan, ScheduleItem, TimeBlock, Notice, OptionalFeature } from '../types';
 import { OPTIONAL_FEATURES } from '../types';
 
@@ -48,7 +49,7 @@ function toTodo(t: DbTodo): Todo {
 }
 
 function toCategory(c: DbCategory): Category {
-  return { id: c.id, name: c.name, color: c.color, description: c.description, isDefault: c.is_default };
+  return { id: c.id, name: c.name, color: c.color, description: c.description, isDefault: c.is_default, archivedAt: c.archived_at ?? null };
 }
 
 function toSubcategory(s: DbSubcategory): Subcategory {
@@ -126,7 +127,10 @@ function toSettings(s: DbSettings): Settings {
 // ── Context 타입 ──────────────────────────────────────────
 interface AppContextType {
   todos: Todo[];
-  categories: Category[];
+  categories: Category[]; // 보관한 카테고리까지 전부 (이름·색을 찾을 때). 고르는 칸·목록에는 activeCategories
+  activeCategories: Category[]; // 쓰는 중인 카테고리 (보관한 것 뺌)
+  activeTodos: Todo[]; // 보관한 카테고리의 할 일을 뺀 목록: 홈·오늘·밀린 할 일·저장소처럼 앞으로 챙길 것을 보여주는 곳에서 씀 (달력·검색·통계는 todos)
+  archivedCategoryIds: ReadonlySet<string>;
   subcategories: Subcategory[];
   notes: Note[];
   noteFolders: NoteFolder[];
@@ -161,6 +165,10 @@ interface AppContextType {
   addCategory: (name: string, color: string, description?: string) => Promise<void>;
   updateCategory: (id: string, updates: { name?: string; color?: string; description?: string | null }) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
+  // 끝난 카테고리 보관하기 / 다시 꺼내기 (할 일은 그대로, 꺼내면 쓰는 중 목록 맨 아래로)
+  archiveCategory: (id: string) => Promise<void>;
+  unarchiveCategory: (id: string, opts?: { keepOrder?: boolean }) => Promise<void>; // keepOrder: 방금 한 보관을 되돌릴 때 원래 자리 그대로
+  // 쓰던 순서를 바꿀 때는 쓰는 중인 카테고리 id만 넘김 (보관한 카테고리는 그대로 남음)
   reorderCategories: (orderedIds: string[]) => Promise<void>;
   addSubcategory: (categoryId: string, name: string) => Promise<void>;
   updateSubcategory: (id: string, updates: { name?: string; notes?: string | null }) => Promise<void>;
@@ -354,6 +362,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const shownTodos = useMemo(() => pendingDeleteIds.size ? todos.filter(t => !pendingDeleteIds.has(t.id)) : todos, [todos, pendingDeleteIds]);
   const shownSchedules = useMemo(() => pendingDeleteIds.size ? schedules.filter(s => !pendingDeleteIds.has(s.id)) : schedules, [schedules, pendingDeleteIds]);
   const shownDDays = useMemo(() => pendingDeleteIds.size ? ddays.filter(d => !pendingDeleteIds.has(d.id)) : ddays, [ddays, pendingDeleteIds]);
+  const activeCategories = useMemo(() => categories.filter(c => !isArchivedCategory(c)), [categories]);
+  const archivedIds = useMemo(() => archivedCategoryIds(categories), [categories]);
+  const activeTodos = useMemo(() => withoutArchivedTodos(shownTodos, archivedIds), [shownTodos, archivedIds]);
   const shownGoals = useMemo(() => pendingDeleteIds.size ? monthlyGoals.filter(g => !pendingDeleteIds.has(g.id)) : monthlyGoals, [monthlyGoals, pendingDeleteIds]);
 
   // ── 서버에서 다시 불러오기 (여러 기기 동기화 / 저장 실패 시 원상복구에 공통 사용) ──
@@ -997,10 +1008,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await db.deleteCategory(id); // 하위카테고리는 DB에서 category 삭제 시 cascade로 함께 정리됨
   }, [subcategories]);
 
+  const archiveCategory = useCallback(async (id: string) => {
+    const archivedAt = new Date().toISOString();
+    setCategories(prev => prev.map(c => c.id === id ? { ...c, archivedAt } : c));
+    await db.updateCategory(id, { archived_at: archivedAt });
+  }, []);
+
+  const unarchiveCategory = useCallback(async (id: string, opts?: { keepOrder?: boolean }) => {
+    if (opts?.keepOrder) {
+      setCategories(prev => prev.map(c => c.id === id ? { ...c, archivedAt: null } : c));
+      await db.updateCategory(id, { archived_at: null });
+      return;
+    }
+    // 쓰는 중 목록의 맨 아래로: 지금까지 쓴 어떤 순서 값보다 크게 (순서 값은 0부터 개수-1까지라 개수면 충분)
+    const sortOrder = categories.length;
+    setCategories(prev => {
+      const target = prev.find(c => c.id === id);
+      if (!target) return prev;
+      return [...prev.filter(c => c.id !== id), { ...target, archivedAt: null }];
+    });
+    await db.updateCategory(id, { archived_at: null, sort_order: sortOrder });
+  }, [categories.length]);
+
   const reorderCategories = useCallback(async (orderedIds: string[]) => {
     setCategories(prev => {
       const map = new Map(prev.map(c => [c.id, c]));
-      return orderedIds.map(id => map.get(id)!).filter(Boolean);
+      const ordered = orderedIds.map(id => map.get(id)!).filter(Boolean);
+      const listed = new Set(orderedIds);
+      return [...ordered, ...prev.filter(c => !listed.has(c.id))]; // 넘기지 않은 것(보관한 카테고리)은 뒤에 그대로
     });
     await db.reorderItems('categories', orderedIds);
   }, []);
@@ -1405,7 +1440,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      todos: shownTodos, categories, subcategories, notes, noteFolders, settings, monthlyGoals: shownGoals, ddays: shownDDays, schedules: shownSchedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
+      todos: shownTodos, categories, activeCategories, archivedCategoryIds: archivedIds, activeTodos, subcategories, notes, noteFolders, settings, monthlyGoals: shownGoals, ddays: shownDDays, schedules: shownSchedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
       loadError, retryLoad, reloadAll: resyncAll,
       addTodo: guard(addTodo, T, true),
       addTodoSeries: guard(addTodoSeries, T, true),
@@ -1421,6 +1456,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addCategory: guard(addCategory, ['categories'], true),
       updateCategory: guard(updateCategory, ['categories']),
       deleteCategory: guard(deleteCategory, ['categories', 'subcategories', 'todos']),
+      archiveCategory: guard(archiveCategory, ['categories'], true),
+      unarchiveCategory: guard(unarchiveCategory, ['categories'], true),
       reorderCategories: guard(reorderCategories, ['categories']),
       addSubcategory: guard(addSubcategory, ['subcategories'], true),
       updateSubcategory: guard(updateSubcategory, ['subcategories']),

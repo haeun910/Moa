@@ -13,6 +13,7 @@ insert into auth.users (id, email) values
 do $$ begin
   assert (select count(*) from public.categories where user_id = '00000000-0000-0000-0000-00000000000a') = 4, '가입 시 기본 카테고리 4개';
   assert (select count(*) from public.user_settings where user_id = '00000000-0000-0000-0000-00000000000a') = 1, '가입 시 설정 1줄';
+  assert (select count(*) from public.categories where user_id = '00000000-0000-0000-0000-00000000000a' and archived_at is not null) = 0, '새 카테고리는 보관 안 된 상태 (029)';
 end $$;
 
 -- B의 데이터 (관리자 권한으로 미리 넣어 둠)
@@ -31,6 +32,14 @@ do $$ begin
   assert (select count(*) from public.todos) = 0, 'A에게 B의 할 일이 보이면 안 됨';
   update public.todos set title = 'hacked' where id = '00000000-0000-0000-0000-0000000000b1';
   assert not found, 'A가 B의 할 일을 고칠 수 있으면 안 됨';
+  -- 보관하기·다시 꺼내기는 내 카테고리에만 (029)
+  update public.categories set archived_at = now() where user_id = '00000000-0000-0000-0000-00000000000b';
+  assert not found, 'A가 B의 카테고리를 보관할 수 있으면 안 됨';
+  update public.categories set archived_at = now()
+    where id = (select id from public.categories where user_id = '00000000-0000-0000-0000-00000000000a' order by sort_order limit 1);
+  assert found, 'A는 자기 카테고리를 보관할 수 있어야 함';
+  update public.categories set archived_at = null where user_id = '00000000-0000-0000-0000-00000000000a';
+  assert (select count(*) from public.categories where archived_at is not null) = 0, '다시 꺼내면 보관 표시가 지워져야 함';
 end $$;
 
 -- 2) 남의 카테고리 / 할 일 / 폴더에 연결 금지

@@ -56,7 +56,7 @@ export default function MiniTodayHost() {
 }
 
 function MiniToday() {
-  const { todos, schedules, categories, subcategories, settings, toggleTodo, updateTodo, addTodo } = useApp();
+  const { activeTodos: todos, schedules, categories, subcategories, settings, toggleTodo, updateTodo, addTodo } = useApp(); // 홈과 같이 보관한 카테고리 뺌
   const now = useNow(60_000); // 자정이 지나면 다음 날로 바뀌게
   // 제목을 누르면 미니 창 안에서 바로 편집 (본 창으로 넘어가지 않아도 되게)
   const [editId, setEditId] = useState<string | null>(null);
@@ -183,7 +183,7 @@ function MiniToasts() {
 }
 
 function QuickAdd({ date, onAdd }: { date: string; onAdd: ReturnType<typeof useApp>['addTodo'] }) {
-  const { categories, subcategories } = useApp();
+  const { activeCategories: categories, subcategories } = useApp(); // 보관한 카테고리는 고르는 칸에서 뺌
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(() => {

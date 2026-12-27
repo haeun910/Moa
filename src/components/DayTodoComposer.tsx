@@ -50,7 +50,8 @@ export default function DayTodoComposer({ date, onOpenDetail }: Props) {
 type Step = 'category' | 'subcategory' | 'write';
 
 function AddTodoSheet({ date, onClose, onOpenDetail }: Props & { onClose: () => void }) {
-  const { categories, subcategories, addTodo } = useApp();
+  // 보관한(끝난) 카테고리는 고르는 칸에 나오지 않음
+  const { activeCategories: categories, subcategories, addTodo } = useApp();
   const lastCategoryId = readLastCategory();
   // 마지막에 쓴 카테고리가 아직 있으면 그걸로 바로 제목 쓰기. 카테고리가 하나도 없는 사용자도 바로 제목 쓰기로
   const [initialCategory] = useState(() => categories.find(c => c.id === lastCategoryId) ?? null);

@@ -53,7 +53,7 @@ const inputCls = 'w-full px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 bor
 export default function TimeBlockModal({ block, draft, onClose }: Props) {
   useEscapeKey(onClose);
   const {
-    todos, categories, subcategories, timeblocks, addTodo, addTimeBlock, updateTimeBlock, deleteTimeBlock, setCurrentScreen,
+    todos, categories, activeCategories, subcategories, timeblocks, addTodo, addTimeBlock, updateTimeBlock, deleteTimeBlock, setCurrentScreen,
     addTimeBlockSeries, updateTimeBlockSeries, deleteTimeBlockSeries,
   } = useApp();
   const push = usePushNotifications();
@@ -278,9 +278,9 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
                     {dateKey ? `${format(parseISO(dateKey), 'M월 d일')} 할 일로` : ''}
                   </span>
                 </button>
-                {addToList && categories.length > 0 && (
+                {addToList && activeCategories.length > 0 && (
                   <div className="mt-2 ml-6 flex flex-wrap gap-1.5" role="radiogroup" aria-label="할 일 카테고리">
-                    {[{ id: null as string | null, name: '분류 없음', color: '#9DA397' }, ...categories].map(cat => {
+                    {[{ id: null as string | null, name: '분류 없음', color: '#9DA397' }, ...activeCategories].map(cat => {
                       const active = listCategoryId === cat.id;
                       return (
                         <button key={cat.id ?? '__none__'} type="button" role="radio" aria-checked={active} onClick={() => { setListCategoryId(cat.id); setListSubcategoryId(null); }}

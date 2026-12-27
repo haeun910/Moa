@@ -76,7 +76,7 @@ export interface ImportPlan {
 
 // 지금 계정에 있는 데이터 (exportAllUserData 결과에서 필요한 칸만)
 export interface CurrentData {
-  categories: { id: string; name: string; sort_order?: number }[];
+  categories: { id: string; name: string; sort_order?: number; archived_at?: string | null }[];
   subcategories: { id: string; category_id: string; name: string }[];
   noteFolders: { id: string; name: string; sort_order?: number }[];
   ddays: { id: string }[];
@@ -240,7 +240,9 @@ export async function buildImportPlan(raw: string, userId: string, current: Curr
     const name = text(src.name, LIMITS.categoryName, 1)?.trim();
     if (!name) return undefined;
     categoryByName.set(name, id); // 파일 안에 같은 이름이 두 번 있어도 하나로
+    const archivedAt = timestamp(src.archived_at); // 보관한 카테고리는 보관한 채로 (029). 없으면 칸을 아예 안 보냄
     return withTimes({
+      ...(archivedAt ? { archived_at: archivedAt } : {}),
       name,
       color: text(src.color, 32, 1) ?? '#6366f1',
       description: optText(src.description, LIMITS.longText),

@@ -198,7 +198,7 @@ function PushRows({ onEnabledChange }: { onEnabledChange: (on: boolean) => void 
 }
 
 export default function SettingsPage() {
-  const { settings, updateSettings, categories, isAdmin, setCurrentScreen, notices } = useApp();
+  const { settings, updateSettings, activeCategories: categories, isAdmin, setCurrentScreen, notices } = useApp();
   const { user, signOut, isGuest, needsPassword } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);

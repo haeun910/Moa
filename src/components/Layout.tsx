@@ -59,7 +59,7 @@ function navOwner(screen: Screen): Screen {
 
 // 사이드바 맨 위: 오늘 날짜와 오늘 할 일 진행 상황
 function TodaySummary() {
-  const { todos } = useApp();
+  const { activeTodos: todos } = useApp(); // 홈의 오늘 할 일과 같은 개수 (보관한 카테고리 뺌)
   const now = new Date();
   const todayStr = format(now, 'yyyy-MM-dd');
   const todayTodos = todos.filter(t => t.date === todayStr && !t.skipped);

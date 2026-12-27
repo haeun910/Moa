@@ -12,7 +12,7 @@ const idle = 'bg-white dark:bg-gray-900 ring-1 ring-inset ring-gray-200 dark:rin
 const active = 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-semibold';
 
 export default function CategoryFilter({ activeCatId, onChange, scrollOnPhone }: Props) {
-  const { categories } = useApp();
+  const { activeCategories: categories } = useApp(); // 보관한 카테고리는 필터 칩에서 뺌
 
   return (
     <div className={scrollOnPhone

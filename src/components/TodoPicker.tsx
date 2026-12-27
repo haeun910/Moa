@@ -21,7 +21,7 @@ interface Props {
 
 // 타임박스에 넣을 할 일 고르기: 기간 안의 할 일 / 저장소(날짜 없는 할 일). 완료한 건 숨김
 export default function TodoPicker({ rangeFrom, rangeTo, rangeLabel, onPick, onDragStart, compact }: Props) {
-  const { todos, categories, subcategories, timeblocks } = useApp();
+  const { activeTodos: todos, categories, subcategories, timeblocks } = useApp(); // 끝난(보관한) 카테고리의 할 일은 타임박스에 넣을 후보에서 뺌
   const [tab, setTab] = useState<'range' | 'storage'>('range');
   const [query, setQuery] = useState('');
 

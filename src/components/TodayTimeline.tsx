@@ -25,7 +25,7 @@ const LABEL_PX = 40; // 왼쪽 시간 글자 칸 너비
 
 // 홈 화면: 오늘 하루 타임박스를 세로 시간표로 한눈에 (지금 하는 것 / 다음 할 것 + 지금 시각 선)
 export default function TodayTimeline() {
-  const { timeblocks, todos, categories, schedules, ddays, setCurrentScreen } = useApp();
+  const { timeblocks, activeTodos: todos, categories, schedules, ddays, setCurrentScreen } = useApp();
   const now = useNow();
   const todayKey = format(now, 'yyyy-MM-dd');
   const nowMin = minutesNow(now);

@@ -256,7 +256,8 @@ export default function HomePage() {
 
 function DesktopHome() {
   const {
-    todos, schedules, ddays, timeblocks, monthlyGoals, notices, settings,
+    activeTodos: todos, // 보관한 카테고리의 할 일은 홈에서 뺌
+    schedules, ddays, timeblocks, monthlyGoals, notices, settings,
     toggleMonthlyGoal, setCurrentScreen, setSelectedDate,
   } = useApp();
   const now = useNow(60_000);

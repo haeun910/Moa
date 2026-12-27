@@ -27,7 +27,7 @@ interface Props {
 export default function PlanPanel({
   todayStr, tab, onTabChange, pickedId, onPick, draggingId, onMouseDragStart, onTouchDragStart, consumeClick, onClose,
 }: Props) {
-  const { todos, categories, subcategories, settings } = useApp();
+  const { activeTodos: todos, categories, subcategories, settings } = useApp(); // 끝난(보관한) 카테고리는 배치할 목록에서 뺌
   const [query, setQuery] = useState('');
   const { storage, overdue, recurringOverdue } = placementLists(todos, todayStr, settings.hiddenCategoryIds);
   const source = tab === 'storage' ? storage : overdue;

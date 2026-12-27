@@ -26,6 +26,7 @@ create table if not exists public.categories (
   sort_order  integer not null default 0,
   created_at  timestamptz not null default now(),
   description text,                          -- 저장소 화면에서만 보이는 카테고리 설명
+  archived_at timestamptz,                   -- 보관한 시각 (비어 있으면 쓰는 중) (029)
   constraint categories_name_length        check (char_length(name) <= 100),
   constraint categories_description_length check (char_length(description) <= 20000),
   constraint categories_color_length check (char_length(color) <= 32)

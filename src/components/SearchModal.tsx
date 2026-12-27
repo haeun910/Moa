@@ -158,7 +158,7 @@ function SearchPanel({ query, setQuery, onPick }: { query: string; setQuery: (q:
             ) : (
               <span className="inline-flex items-center gap-0.5"><Archive size={10} />저장소</span>
             )}
-            {cat && <><span className="text-gray-300 dark:text-gray-600">·</span><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: cat.color }} />{cat.name}</>}
+            {cat && <><span className="text-gray-300 dark:text-gray-600">·</span><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: cat.color }} />{cat.name}{cat.archivedAt && <span className="text-gray-500 dark:text-gray-400">(보관됨)</span>}</>}
             {t.seriesId && <><span className="text-gray-300 dark:text-gray-600">·</span><Repeat size={10} /></>}
             {t.skipped && <><span className="text-gray-300 dark:text-gray-600">·</span>안 함</>}
           </span>

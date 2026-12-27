@@ -75,6 +75,7 @@ export interface DbCategory {
   is_default: boolean;
   sort_order: number;
   created_at: string;
+  archived_at?: string | null; // 보관한 시각 (029 전 DB에는 칸이 없어서 undefined)
 }
 
 export interface DbSubcategory {

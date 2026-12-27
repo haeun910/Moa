@@ -136,7 +136,7 @@ function OverviewColumn({
 // 월/주 달력 화면 ("달력" 메뉴). 예전엔 홈이었는데, 홈은 오늘 요약(HomePage)으로 바뀜
 export default function TodayPage() {
   const {
-    todos, categories, subcategories, settings, addTodo, updateTodo, toggleTodo, selectedDate, setSelectedDate,
+    todos, activeTodos, categories, subcategories, settings, addTodo, updateTodo, toggleTodo, selectedDate, setSelectedDate,
     monthlyGoals, toggleMonthlyGoal, deleteMonthlyGoal,
     ddays, deleteDDay, schedules, notices, setCurrentScreen,
   } = useApp();
@@ -217,7 +217,8 @@ export default function TodayPage() {
 
   const selectedSchedules = schedules.filter(s => scheduleOnDate(s, selectedDate));
   // 지난 날짜에 못 끝낸 할 일 (홈과 같은 기준: 반복은 최근 회차만, 2주 넘은 것은 접어 둬서 숫자에 안 셈)
-  const overdueTodos = splitOverdue(findOverdue(todos, todayStr), todayStr).recent;
+  // 달력에는 보관한 카테고리의 기록도 보이지만, 밀린 할 일에서는 뺌 (끝난 일이 계속 밀렸다고 뜨지 않게)
+  const overdueTodos = splitOverdue(findOverdue(activeTodos, todayStr), todayStr).recent;
 
   // ── 할 일 배치: 컴퓨터·큰 태블릿(가로 1024px 이상)에서만 ──
   const planVisible = planOpen && isDesktop;

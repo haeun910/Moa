@@ -19,7 +19,7 @@ interface Props {
 // (반복 할 일은 가장 최근에 놓친 회차만 보임 → homeStats.overdueTodos)
 export default function OverdueModal({ onEdit, onClose }: Props) {
   useEscapeKey(onClose);
-  const { todos, categories, timeblocks, updateTodo, toggleTodo, addTimeBlock } = useApp();
+  const { activeTodos: todos, categories, timeblocks, updateTodo, toggleTodo, addTimeBlock } = useApp();
   const [busy, setBusy] = useState(false);
   const [showOld, setShowOld] = useState(false);
   const todayStr = format(new Date(), 'yyyy-MM-dd');

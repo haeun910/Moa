@@ -23,6 +23,7 @@ export interface Category {
   color: string;
   description?: string | null; // 저장소 화면에서만 노출되는 설명
   isDefault?: boolean;
+  archivedAt?: string | null; // 보관한 시각. 값이 있으면 끝난 카테고리라 고르는 칸·홈·저장소·밀린 할 일에서 빠짐 (달력·검색·통계에는 남음)
 }
 
 export interface Subcategory {
