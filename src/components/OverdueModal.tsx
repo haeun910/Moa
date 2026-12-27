@@ -74,7 +74,7 @@ export default function OverdueModal({ onEdit, onClose }: Props) {
       <li key={t.id} className="flex items-center gap-2.5 px-3 py-2.5">
         <button onClick={() => toggleTodo(t.id)} aria-label={`${t.title} 완료`}
           className="flex-shrink-0 -m-1.5 p-1.5">
-          <span className="w-[18px] h-[18px] rounded-[6px] border-[1.5px] border-gray-300 dark:border-gray-600 flex items-center justify-center hover:border-leaf-500"
+          <span className="w-[18px] h-[18px] rounded-[6px] border-[1.5px] border-gray-400 dark:border-gray-500 flex items-center justify-center hover:border-leaf-500"
             style={cat ? { borderColor: `${cat.color}99` } : undefined} />
         </button>
         <button onClick={() => onEdit(t)} className="flex-1 min-w-0 text-left">
@@ -111,7 +111,7 @@ export default function OverdueModal({ onEdit, onClose }: Props) {
       <div key={date}>
         <div className="flex items-center gap-2 mb-1.5 px-1">
           <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{format(parseISO(date), 'M월 d일 (EEE)', { locale: ko })}</span>
-          <span className="text-10px font-semibold text-gray-400">{daysAgo === 1 ? '어제' : `${daysAgo}일 전`}</span>
+          <span className="text-10px font-semibold text-gray-500 dark:text-gray-400">{daysAgo === 1 ? '어제' : `${daysAgo}일 전`}</span>
         </div>
         <ul className="rounded-xl surface divide-y divide-gray-100 dark:divide-gray-800/80">{items.map(row)}</ul>
       </div>
@@ -128,7 +128,7 @@ export default function OverdueModal({ onEdit, onClose }: Props) {
               <h2 className="text-base font-bold text-gray-900 dark:text-white">밀린 할 일</h2>
               {recent.length > 0 && <span className="count-pill">{recent.length}</span>}
             </div>
-            <p className="text-xs text-gray-400 mt-0.5">오늘로 옮기거나 저장소에 보관하고, 하지 않을 일은 '안 하기'로 정리하세요</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">오늘로 옮기거나 저장소에 보관하고, 하지 않을 일은 '안 하기'로 정리하세요</p>
           </div>
           <button onClick={onClose} aria-label="닫기" className="btn-icon -mr-1.5"><X size={17} /></button>
         </div>
@@ -137,7 +137,7 @@ export default function OverdueModal({ onEdit, onClose }: Props) {
           {recent.length === 0 && old.length === 0 && (
             <div className="text-center py-12">
               <p className="text-sm text-gray-500 dark:text-gray-400">밀린 할 일이 없어요</p>
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">지난 날짜의 할 일을 모두 정리했어요</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">지난 날짜의 할 일을 모두 정리했어요</p>
             </div>
           )}
           {recent.length === 0 && old.length > 0 && (
@@ -149,12 +149,12 @@ export default function OverdueModal({ onEdit, onClose }: Props) {
             <section className="rounded-xl ring-1 ring-gray-200 dark:ring-gray-800">
               <button onClick={() => setShowOld(v => !v)} aria-expanded={showOld}
                 className="w-full flex items-center gap-2 px-3.5 py-3 text-left">
-                <Archive size={14} className="text-gray-400 flex-shrink-0" />
+                <Archive size={14} className="text-gray-500 dark:text-gray-400 flex-shrink-0" />
                 <span className="flex-1 min-w-0">
                   <span className="block text-13px font-semibold text-gray-800 dark:text-gray-100">오래된 할 일 {old.length}개</span>
                   <span className="block text-11.5px text-gray-500 dark:text-gray-400">{OLD_OVERDUE_DAYS}일보다 더 지난 할 일이에요. 밀린 일 숫자에는 세지 않아요</span>
                 </span>
-                <ChevronDown size={16} className={`text-gray-400 transition-transform ${showOld ? 'rotate-180' : ''}`} />
+                <ChevronDown size={16} className={`text-gray-500 dark:text-gray-400 transition-transform ${showOld ? 'rotate-180' : ''}`} />
               </button>
               {showOld && (
                 <div className="px-2.5 pb-3 space-y-3">

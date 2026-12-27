@@ -37,7 +37,7 @@ export function SubPanel({ title, summary, tags, onBack, children }: {
       </div>
       {(summary || !!tags?.length) && (
         <div className="mx-4 px-3.5 py-3 rounded-2xl bg-gray-100 dark:bg-gray-800 flex flex-col gap-2">
-          <p className={`text-base font-bold truncate ${summary ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-gray-500'}`}>{summary || '이름을 아직 안 썼어요'}</p>
+          <p className={`text-base font-bold truncate ${summary ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'}`}>{summary || '이름을 아직 안 썼어요'}</p>
           {!!tags?.length && (
             <p className="flex flex-wrap gap-1.5">
               {tags.map(tag => (
@@ -72,7 +72,7 @@ export function TimeTile({ label, value, onChange, tone = 'plain', disabled, emp
   return (
     <label className={`relative flex-1 min-w-0 min-h-[52px] rounded-xl flex flex-col items-start justify-center px-3.5 ${box} ${disabled ? 'opacity-40' : ''}`}>
       <span className={`text-11px font-semibold ${filled && tone !== 'plain' ? text : 'text-gray-500 dark:text-gray-400'}`}>{label}</span>
-      <span className={`text-17px font-bold tabular-nums ${filled ? text : 'text-gray-400 dark:text-gray-500'}`}>{filled ? koTime(value) : emptyLabel}</span>
+      <span className={`text-17px font-bold tabular-nums ${filled ? text : 'text-gray-500 dark:text-gray-400'}`}>{filled ? koTime(value) : emptyLabel}</span>
       <input ref={ref} type="time" value={value} disabled={disabled} aria-label={`${label} 시간`}
         onChange={e => onChange(e.target.value)}
         // 마우스로 누를 때는 기기의 시간 창을 직접 열어 줌 (투명한 칸이라 글자를 직접 고칠 수 없어서)

@@ -13,6 +13,7 @@ export default function ChangelogModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-overlay" onClick={handleBackdrop}>
       <div
+        role="dialog" aria-modal="true" aria-label="업데이트 내역"
         className="modal-panel max-w-lg"
         style={{ maxHeight: '85vh' }}
         onClick={e => e.stopPropagation()}
@@ -23,7 +24,7 @@ export default function ChangelogModal({ onClose }: { onClose: () => void }) {
             <h2 className="text-lg font-bold text-gray-900 dark:text-white">업데이트 내역</h2>
           </div>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={18} />
           </button>
         </div>
@@ -36,7 +37,7 @@ export default function ChangelogModal({ onClose }: { onClose: () => void }) {
                 {i === 0 && (
                   <span className="text-10px font-bold text-leaf-600 bg-leaf-100 dark:bg-leaf-900/40 px-1.5 py-0.5 rounded-full">최신</span>
                 )}
-                <span className="text-10px text-gray-400 dark:text-gray-500 ml-auto">
+                <span className="text-10px text-gray-500 dark:text-gray-400 ml-auto">
                   {format(new Date(entry.date), 'yyyy년 M월 d일', { locale: ko })}
                 </span>
               </div>

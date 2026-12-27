@@ -50,6 +50,7 @@ export default function GoalModal({ month, goal, onClose }: Props) {
   return (
     <div className="modal-overlay" onClick={handleBackdrop}>
       <div
+        role="dialog" aria-modal="true" aria-label={`${monthLabel} 목표 ${isEdit ? '수정' : '추가'}`}
         className="modal-panel max-w-sm"
         onClick={e => e.stopPropagation()}
       >
@@ -61,7 +62,7 @@ export default function GoalModal({ month, goal, onClose }: Props) {
             </h2>
           </div>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={17} />
           </button>
         </div>

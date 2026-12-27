@@ -32,11 +32,11 @@ export default function EndGuestModal({ onClose, onUpgrade }: { onClose: () => v
 
   return (
     <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-panel max-w-sm">
+      <div role="dialog" aria-modal="true" aria-label="체험 끝내기" className="modal-panel max-w-sm">
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">체험 끝내기</h2>
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
             <X size={16} />
           </button>
         </div>

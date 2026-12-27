@@ -76,7 +76,7 @@ export default function UpdatePrompt() {
       </div>
       <div className="flex-1 min-w-0">
         <p className="font-semibold text-sm">새 버전이 있어요</p>
-        <p className="text-xs text-gray-400 mt-0.5">새로고침하면 최신 버전으로 업데이트돼요</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">새로고침하면 최신 버전으로 업데이트돼요</p>
       </div>
       <button onClick={applyUpdate}
         className="bg-leaf-500 hover:bg-leaf-400 text-leaf-950 text-xs font-bold px-3 py-1.5 rounded-md transition-colors flex-shrink-0">

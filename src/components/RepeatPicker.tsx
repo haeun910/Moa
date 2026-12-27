@@ -48,7 +48,7 @@ export default function RepeatPicker({ startDate, rule, onChange, occurrenceCoun
       <div className="flex flex-wrap gap-1.5 mb-2">
         {REPEAT_FREQ_OPTIONS.map(([freq, label]) => (
           <button key={freq} type="button" onClick={() => selectFreq(freq)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${rule.freq === freq ? on : off}`}>
+            className={`px-3 py-1.5 touch:min-h-[40px] touch:text-13px rounded-lg text-xs font-medium border transition-all ${rule.freq === freq ? on : off}`}>
             {label}
           </button>
         ))}
@@ -56,14 +56,14 @@ export default function RepeatPicker({ startDate, rule, onChange, occurrenceCoun
 
       {rule.freq !== 'none' && (
         !startDate ? (
-          <p className="text-xs text-amber-500">먼저 날짜를 선택해주세요.</p>
+          <p className="text-xs text-amber-700 dark:text-amber-400">먼저 날짜를 선택해주세요.</p>
         ) : (
           <div className="space-y-2">
             {weekly && (
               <div className="flex gap-1">
                 {WEEKDAY_LABELS.map((label, d) => (
                   <button key={d} type="button" onClick={() => toggleWeekday(d)}
-                    className={`flex-1 h-8 rounded-lg text-xs font-semibold border transition-all ${
+                    className={`flex-1 h-8 touch:h-10 rounded-lg text-xs font-semibold border transition-all ${
                       rule.weekdays.includes(d) ? on : `${off} ${d === 0 ? '!text-red-400' : d === 6 ? '!text-blue-400' : ''}`
                     }`}>
                     {label}
@@ -81,7 +81,7 @@ export default function RepeatPicker({ startDate, rule, onChange, occurrenceCoun
                 className={`flex-1 min-w-0 px-3 py-2 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 ${ring} transition text-sm`}
               />
             </div>
-            <p className="text-11px text-gray-400">
+            <p className="text-11px text-gray-500 dark:text-gray-400">
               {rule.until
                 ? occurrenceCount > 0
                   ? convertingExisting

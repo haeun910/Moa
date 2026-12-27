@@ -126,7 +126,7 @@ export default function NotesPage() {
             {preview || '추가 텍스트 없음'}
           </p>
           {folder === 'all' && n.folderId && (
-            <p className="mt-1 flex items-center gap-1 text-11px text-gray-400"><Folder size={11} />{folderName(n.folderId)}</p>
+            <p className="mt-1 flex items-center gap-1 text-11px text-gray-500 dark:text-gray-400"><Folder size={11} />{folderName(n.folderId)}</p>
           )}
         </button>
       </li>
@@ -137,10 +137,10 @@ export default function NotesPage() {
     visible.length === 0 ? (
       <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
         <div className="w-14 h-14 rounded-xl surface flex items-center justify-center mb-3">
-          <FileText size={24} className="text-gray-400" />
+          <FileText size={24} className="text-gray-500 dark:text-gray-400" />
         </div>
         <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{q ? '검색 결과가 없어요' : '메모가 없어요'}</p>
-        {!q && <p className="text-xs text-gray-400 mt-1">새 메모를 작성해보세요</p>}
+        {!q && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">새 메모를 작성해보세요</p>}
       </div>
     ) : (
       <div className="space-y-4">
@@ -162,11 +162,11 @@ export default function NotesPage() {
 
   const searchBox = (
     <div className="relative">
-      <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+      <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400" />
       <input value={query} onChange={e => setQuery(e.target.value)} placeholder="검색"
         className="w-full h-9 pl-9 pr-8 bg-white dark:bg-gray-900 ring-1 ring-gray-200 dark:ring-gray-800 rounded-lg text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 transition-shadow" />
       {query && (
-        <button onClick={() => setQuery('')} aria-label="검색어 지우기" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400"><X size={14} /></button>
+        <button onClick={() => setQuery('')} aria-label="검색어 지우기" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400"><X size={14} /></button>
       )}
     </div>
   );
@@ -183,7 +183,7 @@ export default function NotesPage() {
             }`}>
             <Icon size={16} className={`flex-shrink-0 ${iconClass}`} />
             <span className="flex-1 min-w-0 truncate text-left">{label}</span>
-            <span className="text-xs tabular-nums text-gray-400">{countIn(f)}</span>
+            <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">{countIn(f)}</span>
           </button>
         </li>
       );
@@ -198,7 +198,7 @@ export default function NotesPage() {
           <nav className="flex-1 overflow-y-auto px-3 space-y-4">
             <ul className="space-y-0.5">
               {folderRow('all', '전체 메모', FolderOpen, 'text-leaf-600 dark:text-leaf-400')}
-              {folderRow('none', '폴더 없음', Inbox, 'text-gray-400')}
+              {folderRow('none', '폴더 없음', Inbox, 'text-gray-500 dark:text-gray-400')}
             </ul>
             <div>
               <p className="px-3 mb-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400">폴더</p>
@@ -236,7 +236,7 @@ export default function NotesPage() {
         {/* 편집기 */}
         <div className="flex-1 min-w-0">
           {editor ?? (
-            <div className="h-full flex flex-col items-center justify-center text-center text-gray-400">
+            <div className="h-full flex flex-col items-center justify-center text-center text-gray-500 dark:text-gray-400">
               <FileText size={30} className="mb-3 text-gray-300 dark:text-gray-700" />
               <p className="text-sm">메모를 고르거나 새로 만들어보세요</p>
             </div>
@@ -251,7 +251,7 @@ export default function NotesPage() {
   // ── 휴대폰·태블릿: 폴더 칩 + 목록, 누르면 전체 화면 편집기 ──
   const chip = (f: FolderFilter, label: string) => (
     <button key={f} onClick={() => setFolder(f)}
-      className={`flex-shrink-0 flex items-center gap-1 h-8 px-3 rounded-full text-13px font-semibold border transition-colors ${
+      className={`flex-shrink-0 flex items-center gap-1 h-8 touch:h-10 touch:px-3.5 rounded-full px-3 text-13px font-semibold border transition-colors ${
         folder === f ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 border-transparent' : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 font-medium'
       }`}>
       {label}<span className="opacity-60">{countIn(f)}</span>
@@ -272,7 +272,7 @@ export default function NotesPage() {
         {noteFolders.map(f => chip(f.id, f.name))}
         {chip('none', '폴더 없음')}
         <button onClick={() => setShowFolderModal(true)}
-          className="flex-shrink-0 flex items-center gap-1 h-8 px-3 rounded-full text-13px font-medium border border-dashed border-gray-300 dark:border-gray-600 text-gray-500">
+          className="flex-shrink-0 flex items-center gap-1 h-8 touch:h-10 touch:px-3.5 rounded-full px-3 text-13px font-medium border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400">
           <Settings2 size={12} /> 폴더
         </button>
       </div>

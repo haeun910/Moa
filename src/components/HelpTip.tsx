@@ -54,7 +54,7 @@ export default function HelpTip({ text, label }: { text: string; label: string }
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
       <button type="button" onClick={e => { e.stopPropagation(); toggle(); }}
         aria-label={`${label} 도움말`} aria-expanded={open} aria-describedby={open ? tipId : undefined}
-        className="w-4 h-4 flex items-center justify-center rounded-full text-gray-300 hover:text-gray-500 dark:text-gray-600 dark:hover:text-gray-400 transition-colors">
+        className="relative touch:after:absolute touch:after:-inset-3 touch:after:content-[''] w-4 h-4 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors">
         <HelpCircle size={13} />
       </button>
       {open && (

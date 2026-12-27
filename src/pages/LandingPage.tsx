@@ -187,7 +187,7 @@ export default function LandingPage({ onLogin, onLegal }: Props) {
               <details key={q} className="group py-4">
                 <summary className="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-[15.5px] [&::-webkit-details-marker]:hidden">
                   {q}
-                  <ChevronDown size={18} className="flex-shrink-0 text-gray-400 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                  <ChevronDown size={18} className="flex-shrink-0 text-gray-500 dark:text-gray-400 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                 </summary>
                 <p className="mt-2.5 text-[14.5px] leading-[1.7] text-gray-600 dark:text-gray-400">{a}</p>
               </details>
@@ -237,7 +237,7 @@ function TryTodayCard() {
       <div className="rounded-[22px] bg-white dark:bg-gray-900 shadow-[0_24px_60px_-20px_rgba(40,52,18,0.35)] ring-1 ring-gray-200/80 dark:ring-gray-800 p-5 sm:p-6">
         <div className="flex items-end justify-between">
           <div>
-            <p className="text-[12px] font-medium text-gray-500">{format(now, 'EEEE', { locale: ko })} · 오늘</p>
+            <p className="text-[12px] font-medium text-gray-500 dark:text-gray-400">{format(now, 'EEEE', { locale: ko })} · 오늘</p>
             <p className="text-[22px] font-bold tracking-[-0.03em]">{format(now, 'M월 d일', { locale: ko })}</p>
           </div>
           <span className="text-[12px] font-semibold text-leaf-700 dark:text-leaf-300 bg-leaf-50 dark:bg-leaf-900/40 rounded-md px-2 py-1 tabular-nums">
@@ -256,7 +256,7 @@ function TryTodayCard() {
           </div>
           <div className="rounded-xl bg-leaf-50 dark:bg-leaf-900/30 px-3 py-2.5">
             <p className="text-[11px] font-semibold text-leaf-700 dark:text-leaf-300">D-6</p>
-            <p className="text-[13px] font-semibold text-gray-800 dark:text-gray-100 mt-0.5">자격증 시험 <span className="font-normal text-gray-500">{format(addDays(now, 6), 'M/d')}</span></p>
+            <p className="text-[13px] font-semibold text-gray-800 dark:text-gray-100 mt-0.5">자격증 시험 <span className="font-normal text-gray-500 dark:text-gray-400">{format(addDays(now, 6), 'M/d')}</span></p>
           </div>
         </div>
 
@@ -271,7 +271,7 @@ function TryTodayCard() {
                   style={t.done ? undefined : { borderColor: `${t.color}aa` }}>
                   {t.done && <Check size={12} className="text-white" strokeWidth={3.5} />}
                 </span>
-                <span className={`flex-1 text-[14.5px] ${t.done ? 'line-through text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{t.title}</span>
+                <span className={`flex-1 text-[14.5px] ${t.done ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{t.title}</span>
                 <span className="text-[11px] font-medium rounded px-1.5 py-0.5" style={{ color: t.color, backgroundColor: `${t.color}14` }}>{t.cat}</span>
               </button>
             </li>

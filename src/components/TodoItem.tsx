@@ -85,11 +85,11 @@ export default function TodoItem({ todo, onEdit, actions, completeMovesToToday }
               ? 'bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600'
               : todo.completed
                 ? 'bg-leaf-600 border-leaf-600 dark:bg-leaf-500 dark:border-leaf-500'
-                : 'border-gray-300 dark:border-gray-600 hover:border-leaf-500 hover:bg-leaf-50 dark:hover:bg-leaf-900/30'
+                : 'border-gray-400 dark:border-gray-500 hover:border-leaf-500 hover:bg-leaf-50 dark:hover:bg-leaf-900/30'
           }`}
           style={!todo.completed && !todo.skipped && category ? { borderColor: `${category.color}99` } : undefined}
         >
-          {todo.skipped ? <Minus size={12} className="text-gray-400" strokeWidth={3} /> : todo.completed && <Check size={12} className="text-white" strokeWidth={3} />}
+          {todo.skipped ? <Minus size={12} className="text-gray-500 dark:text-gray-400" strokeWidth={3} /> : todo.completed && <Check size={12} className="text-white" strokeWidth={3} />}
         </button>
 
         {/* Title + meta */}
@@ -115,7 +115,7 @@ export default function TodoItem({ todo, onEdit, actions, completeMovesToToday }
               title="한 번: 자세히 편집 · 두 번: 이름만 바로 수정"
               className={`block text-14px leading-[1.45] transition-colors cursor-pointer ${
                 todo.completed || todo.skipped
-                  ? 'line-through decoration-gray-300 dark:decoration-gray-600 text-gray-400 dark:text-gray-500'
+                  ? 'line-through decoration-gray-300 dark:decoration-gray-600 text-gray-500 dark:text-gray-400'
                   : 'text-gray-900 dark:text-gray-100'
               }`}
             >
@@ -179,7 +179,7 @@ export default function TodoItem({ todo, onEdit, actions, completeMovesToToday }
           <button
             onClick={() => setConfirmDelete(true)}
             aria-label="삭제"
-            className={`relative touch:after:absolute touch:after:-inset-2 touch:after:content-[''] flex-shrink-0 -my-1 w-7 h-7 rounded-md flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all duration-150 ${
+            className={`relative touch:after:absolute touch:after:-inset-2 touch:after:content-[''] flex-shrink-0 -my-1 w-7 h-7 rounded-md flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all duration-150 ${
               showDelete ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >

@@ -119,6 +119,7 @@ export default function ScheduleModal({ schedule, defaultDate, onClose }: Props)
   return (
     <div className="modal-overlay" onClick={handleBackdrop}>
       <div
+        role="dialog" aria-modal="true" aria-label={isEdit ? '일정 수정' : '일정 추가'}
         className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-[90dvh] overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
       >
@@ -139,7 +140,7 @@ export default function ScheduleModal({ schedule, defaultDate, onClose }: Props)
             </button>
           )}
           <button onClick={onClose} aria-label="닫기"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={17} />
           </button>
         </div>
@@ -155,16 +156,16 @@ export default function ScheduleModal({ schedule, defaultDate, onClose }: Props)
             onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSave(); }}
           />
           <div>
-            <p className="text-12px font-medium text-gray-500 dark:text-gray-400 mb-1">날짜 <span className="font-normal text-gray-400">(여러 날이면 끝 날짜도)</span></p>
+            <p className="text-12px font-medium text-gray-500 dark:text-gray-400 mb-1">날짜 <span className="font-normal text-gray-500 dark:text-gray-400">(여러 날이면 끝 날짜도)</span></p>
             <div className="flex items-center gap-1.5">
               <input type="date" value={date} onChange={e => changeDate(e.target.value)} aria-label="시작 날짜" className="w-full min-w-0 px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm transition-all" />
-              <span className="flex-shrink-0 text-gray-400 text-sm">~</span>
+              <span className="flex-shrink-0 text-gray-500 dark:text-gray-400 text-sm">~</span>
               <input type="date" value={endDate} min={date || undefined} onChange={e => setEndDate(e.target.value)} aria-label="끝 날짜" aria-invalid={dateRangeInvalid} className="w-full min-w-0 px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm transition-all" />
             </div>
             {dateRangeInvalid && <p className="mt-1 text-11.5px text-red-600">끝 날짜는 시작 날짜와 같거나 늦어야 해요</p>}
           </div>
           <div>
-            <p className="text-12px font-medium text-gray-500 dark:text-gray-400 mb-1">시간 <span className="font-normal text-gray-400">(비우면 하루 종일, 끝 시간은 선택)</span></p>
+            <p className="text-12px font-medium text-gray-500 dark:text-gray-400 mb-1">시간 <span className="font-normal text-gray-500 dark:text-gray-400">(비우면 하루 종일, 끝 시간은 선택)</span></p>
             <TimeRangeInput start={startTime} end={endTime} onChange={(st, en) => { setStartTime(st); setEndTime(en); }}
               inputClassName="w-full min-w-0 px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 shadow-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm transition-all" />
           </div>

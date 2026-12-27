@@ -47,7 +47,7 @@ export default function ReminderPicker({ value, onChange, hasDate, hasTime, onLe
           })}
         </div>
       ) : (
-        <p className="text-12px text-gray-400 dark:text-gray-500">날짜를 정하면 알림을 받을 수 있어요</p>
+        <p className="text-12px text-gray-500 dark:text-gray-400">날짜를 정하면 알림을 받을 수 있어요</p>
       )}
       {pushOff && (
         <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
@@ -61,7 +61,7 @@ export default function ReminderPicker({ value, onChange, hasDate, hasTime, onLe
                   ? '이 브라우저에서 알림이 차단되어 있어요. 브라우저 설정에서 허용해 주세요.'
                   : '이 기기는 알림이 꺼져 있어요. '}
             {(push.state === 'off' || push.state === 'ios-needs-install') && (
-              <button type="button" onClick={() => { onLeave(); setCurrentScreen('settings'); }} className="underline underline-offset-2 font-medium">
+              <button type="button" onClick={() => { onLeave(); setCurrentScreen('settings'); }} className="relative touch:after:absolute touch:after:-inset-3 touch:after:content-[''] underline underline-offset-2 font-medium">
                 설정에서 켜기
               </button>
             )}

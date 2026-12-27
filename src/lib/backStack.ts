@@ -13,8 +13,11 @@ let leaving = false; // 우리가 부른 history.back()이 끝나기를 기다�
 let scheduled = false;
 let listening = false;
 
+const onGuard = () => !!(window.history.state as { moaLayer?: boolean } | null)?.moaLayer;
+
 function pushGuard() {
-  window.history.pushState({ ...(window.history.state ?? {}), moaLayer: true }, '');
+  // 새로 고친 뒤처럼 이미 문지기 칸 위에 서 있으면 그 칸을 그대로 씀 (하나 더 끼우면 뒤로 가기를 한 번 더 눌러야 함)
+  if (!onGuard()) window.history.pushState({ ...(window.history.state ?? {}), moaLayer: true }, '');
   guarded = true;
 }
 
@@ -45,7 +48,15 @@ function onPop() {
     if (layers.length > 0) pushGuard();
     return;
   }
-  if (!guarded) return; // 팝업과 상관없는 이동
+  if (!guarded) {
+    // 팝업과 상관없는 이동. 다만 "앞으로"를 눌러 예전에 쓰고 남은 문지기 칸에 올라섰으면 도로 내려옴:
+    // 그대로 두면 그다음 뒤로 가기 한 번이 아무 일도 하지 않음 (닫을 것이 없는 칸을 빠져나오기만 함)
+    if (onGuard()) {
+      leaving = true;
+      window.history.back();
+    }
+    return;
+  }
   guarded = false;
   const close = layers.pop();
   close?.();

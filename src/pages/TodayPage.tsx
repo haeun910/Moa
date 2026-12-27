@@ -23,7 +23,8 @@ import { useEscapeKey } from '../hooks/useEscapeKey';
 import { clearPlanRequest, peekPlanRequest } from '../lib/placement';
 import type { PlanTab } from '../lib/placement';
 import { showToast } from '../lib/toast';
-import { DAY_LABELS, weekdayTone } from '../lib/calendarStyle';
+import { deleteWithUndo, shortTitle } from '../lib/undoableDelete';
+import { DAY_LABELS, weekdayTone, weekRangeTitle } from '../lib/calendarStyle';
 import { savedCalendarView } from '../lib/calendarView';
 import { openSearch } from '../lib/searchStore';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -122,7 +123,7 @@ function OverviewColumn({
       </div>
       <div className={`flex-1 overflow-y-auto scrollbar-thin -mx-1 px-1 ${inSheet ? 'divide-y divide-gray-100 dark:divide-gray-800' : 'space-y-1'}`}>
         {isEmpty ? (
-          <button onClick={onAdd} className={`w-full text-left text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 py-1 transition-colors ${inSheet ? 'text-sm py-6 text-center' : 'text-13px'}`}>
+          <button onClick={onAdd} className={`w-full text-left text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 py-1 transition-colors ${inSheet ? 'text-sm py-6 text-center' : 'text-13px'}`}>
             {emptyText}
           </button>
         ) : children}
@@ -286,9 +287,17 @@ export default function TodayPage() {
     }
   }
 
-  async function removeDday(d: DDay) {
-    if (d.fromTodoId) await updateTodo(d.fromTodoId, { isDday: false });
-    else await deleteDDay(d.id);
+  // 한 번 눌러 지우는 대신 5초 동안 되돌릴 수 있음 (할 일에서 온 D-Day는 표시만 끔)
+  function removeDday(d: DDay) {
+    if (d.fromTodoId) {
+      const todoId = d.fromTodoId;
+      const off = updateTodo(todoId, { isDday: false });
+      showToast(`'${shortTitle(d.title)}'의 D-Day 표시를 껐어요`, 'info', 5000, {
+        label: '되돌리기', onClick: () => { void off.then(() => updateTodo(todoId, { isDday: true })); },
+      });
+    } else {
+      deleteWithUndo('dday', d.id, d.title, () => deleteDDay(d.id));
+    }
   }
 
   // 홈 화면에서: 저장소로 다시 보내거나 다른 날짜로 옮기기
@@ -314,10 +323,10 @@ export default function TodayPage() {
       return (
         <div className="flex flex-col items-center text-center pt-14">
           <div className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-3">
-            <Check size={20} className="text-gray-400" />
+            <Check size={20} className="text-gray-500 dark:text-gray-400" />
           </div>
           <p className="text-sm font-medium text-gray-600 dark:text-gray-300">이 날은 비어 있어요</p>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">아래 입력창에 할 일을 적거나, 위의 "일정"으로 약속을 추가하세요</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">아래 입력창에 할 일을 적거나, 위의 "일정"으로 약속을 추가하세요</p>
         </div>
       );
     }
@@ -348,7 +357,7 @@ export default function TodayPage() {
                   <button
                     onClick={e => { e.stopPropagation(); removeDday(d); }}
                     aria-label="D-Day 삭제"
-                    className="flex-shrink-0 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-600 transition-all"
+                    className="tap-wide flex-shrink-0 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-500 dark:text-gray-400 hover:text-red-600 transition-all"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -378,11 +387,11 @@ export default function TodayPage() {
                       <span className="block text-10.5px font-normal text-blue-400">~{s.endTime}</span>
                     )}
                   </span>
-                  <span className={`flex-1 min-w-0 text-sm truncate ${s.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>{s.title}</span>
-                  {isMultiDay(s) && <span className="flex-shrink-0 text-11px tabular-nums text-gray-400">{format(parseISO(s.date), 'M/d')}~{format(parseISO(scheduleEndDate(s)), 'M/d')}</span>}
+                  <span className={`flex-1 min-w-0 text-sm truncate ${s.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>{s.title}</span>
+                  {isMultiDay(s) && <span className="flex-shrink-0 text-11px tabular-nums text-gray-500 dark:text-gray-400">{format(parseISO(s.date), 'M/d')}~{format(parseISO(scheduleEndDate(s)), 'M/d')}</span>}
                   {s.seriesId && <Repeat size={12} className="flex-shrink-0 text-blue-300 dark:text-blue-700" aria-label="반복 일정" />}
                   <ScheduleDeleteButton schedule={s}
-                    className="flex-shrink-0 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-600 transition-all" />
+                    className="tap-wide flex-shrink-0 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-500 dark:text-gray-400 hover:text-red-600 transition-all" />
                 </div>
               ))}
             </div>
@@ -468,20 +477,20 @@ export default function TodayPage() {
         <div key={g.id} className="ov-row flex items-center gap-2.5 group py-0.5">
           <button onClick={() => toggleMonthlyGoal(g.id)}
             aria-label={g.completed ? '완료 취소' : '완료 처리'}
-            className={`flex-shrink-0 w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center transition-colors ${
-              g.completed ? 'bg-leaf-600 border-leaf-600 dark:bg-leaf-500 dark:border-leaf-500' : 'border-gray-300 dark:border-gray-600 hover:border-leaf-500'
+            className={`tap-wide flex-shrink-0 w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center transition-colors ${
+              g.completed ? 'bg-leaf-600 border-leaf-600 dark:bg-leaf-500 dark:border-leaf-500' : 'border-gray-400 dark:border-gray-500 hover:border-leaf-500'
             }`}>
             {g.completed && <Check size={10} className="text-white" strokeWidth={3.2} />}
           </button>
           <button
             onClick={() => setGoalModalState({ goal: g })}
             title="눌러서 수정"
-            className={`flex-1 min-w-0 truncate text-left text-13px hover:text-leaf-700 dark:hover:text-leaf-300 transition-colors ${g.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-200'}`}
+            className={`tap-tall flex-1 min-w-0 truncate text-left text-13px hover:text-leaf-700 dark:hover:text-leaf-300 transition-colors ${g.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-200'}`}
           >
             {g.title}
           </button>
-          <button onClick={() => deleteMonthlyGoal(g.id)} aria-label="목표 삭제"
-            className="p-1.5 -m-1.5 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-600 transition-all">
+          <button onClick={() => deleteWithUndo('goal', g.id, g.title, () => deleteMonthlyGoal(g.id))} aria-label="목표 삭제"
+            className="tap-wide p-1.5 -m-1.5 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-500 dark:text-gray-400 hover:text-red-600 transition-all">
             <X size={13} />
           </button>
         </div>
@@ -521,9 +530,9 @@ export default function TodayPage() {
               <Link2 size={11} />
             </span>
           )}
-          <span className="flex-shrink-0 text-11px tabular-nums text-gray-400 hidden sm:inline">{format(parseISO(d.targetDate), 'M/d')}</span>
+          <span className="flex-shrink-0 text-11px tabular-nums text-gray-500 dark:text-gray-400 hidden sm:inline">{format(parseISO(d.targetDate), 'M/d')}</span>
           <button onClick={() => removeDday(d)} aria-label="D-Day 삭제"
-            className="p-1.5 -m-1.5 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-600 transition-all">
+            className="tap-wide p-1.5 -m-1.5 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-500 dark:text-gray-400 hover:text-red-600 transition-all">
             <Trash2 size={12} />
           </button>
         </div>
@@ -550,7 +559,7 @@ export default function TodayPage() {
       emptyText={monthDoneSchedules > 0 ? '남은 일정을 모두 끝냈어요' : '약속이나 회의처럼 시간이 정해진 일을 추가하세요'}
       isEmpty={monthSchedules.length === 0}
       footer={monthDoneSchedules > 0 && (
-        <p className={`flex-shrink-0 pt-1.5 text-11px text-gray-400 dark:text-gray-500 ${inSheet ? 'text-12px pt-3' : ''}`}>
+        <p className={`flex-shrink-0 pt-1.5 text-11px text-gray-500 dark:text-gray-400 ${inSheet ? 'text-12px pt-3' : ''}`}>
           완료한 일정 {monthDoneSchedules}개는 달력 칸에 흐리게 남아 있어요
         </p>
       )}
@@ -565,12 +574,12 @@ export default function TodayPage() {
           {s.seriesId && <Repeat size={11} className="flex-shrink-0 text-blue-300 dark:text-blue-700" aria-label="반복 일정" />}
           {/* 요약 칸에서는 시작 시각만, 칸이 좁으면(날짜 창을 연 때 등) 시각은 빼고 제목을 살림. 팝업 창에서는 전체 */}
           {s.startTime && (
-            <span className={`flex-shrink-0 text-11px tabular-nums text-gray-400 ${inSheet ? '' : 'hidden ov-wide:inline'}`} title={timeRangeLabel(s.startTime, s.endTime)}>
+            <span className={`flex-shrink-0 text-11px tabular-nums text-gray-500 dark:text-gray-400 ${inSheet ? '' : 'hidden ov-wide:inline'}`} title={timeRangeLabel(s.startTime, s.endTime)}>
               {inSheet ? timeRangeLabel(s.startTime, s.endTime) : s.startTime}
             </span>
           )}
           <ScheduleDeleteButton schedule={s} size={12}
-            className="p-1.5 -m-1.5 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-600 transition-all" />
+            className="tap-wide p-1.5 -m-1.5 opacity-60 can-hover:opacity-0 group-hover:opacity-100 text-gray-500 dark:text-gray-400 hover:text-red-600 transition-all" />
         </div>
       ))}
     </OverviewColumn>
@@ -598,7 +607,7 @@ export default function TodayPage() {
             <MobileCalendarHeader
               title={calView === 'month'
                 ? format(viewMonth, viewMonth.getFullYear() === new Date().getFullYear() ? 'M월' : 'yyyy년 M월', { locale: ko })
-                : `${format(startOfWeek(weekRef, { weekStartsOn: 0 }), 'M.d')} – ${format(endOfWeek(weekRef, { weekStartsOn: 0 }), 'M.d')}`}
+                : weekRangeTitle(startOfWeek(weekRef, { weekStartsOn: 0 }), endOfWeek(weekRef, { weekStartsOn: 0 }))}
               view={calView} onView={setCalView}
               prevLabel={calView === 'month' ? '이전 달' : '이전 주'} nextLabel={calView === 'month' ? '다음 달' : '다음 주'}
               onPrev={() => calView === 'month' ? setViewMonth(m => subMonths(m, 1)) : setWeekRef(w => subWeeks(w, 1))}
@@ -714,61 +723,61 @@ export default function TodayPage() {
                 const holiday = holidayLabel(holidays, dateStr);
                 const empty = dayTodos.length === 0 && daySchedules.length === 0 && dayDdayList.length === 0;
                 return (
-                  <div key={dateStr} className={`flex gap-3 px-3 py-3 ${isToday ? 'bg-leaf-50/60 dark:bg-leaf-900/15' : ''}`}>
+                  // 새 폰 홈과 같은 크기: 한 줄 44px 이상, 체크와 추가 버튼도 누르는 곳 44px
+                  <div key={dateStr} className={`flex gap-2 pl-3 pr-2 py-1.5 ${isToday ? 'bg-leaf-50/60 dark:bg-leaf-900/15' : ''}`}>
                     <button onClick={() => handleDayClick(dateStr)} aria-label={`${format(day, 'M월 d일 EEEE', { locale: ko })} 열기`}
-                      className="w-10 flex-shrink-0 flex flex-col items-center pt-0.5">
-                      <span className={`text-11px font-semibold ${dow === 0 || holiday ? 'text-red-500 dark:text-red-400' : dow === 6 ? 'text-blue-500 dark:text-blue-400' : 'text-gray-400 dark:text-gray-500'}`}>{DAY_LABELS[dow]}</span>
+                      className="w-11 min-h-[44px] flex-shrink-0 self-start flex flex-col items-center pt-1.5 pb-1">
+                      <span className={`text-11px font-semibold ${dow === 0 || holiday ? 'text-red-500 dark:text-red-400' : dow === 6 ? 'text-blue-500 dark:text-blue-400' : 'text-gray-500 dark:text-gray-400'}`}>{DAY_LABELS[dow]}</span>
                       <span className={`mt-0.5 w-8 h-8 flex items-center justify-center rounded-full text-base font-bold tabular-nums ${
                         isToday ? 'bg-leaf-600 text-white' : weekdayTone(holiday ? 0 : dow)
                       }`}>{format(day, 'd')}</span>
-                      {dayCount.total > 0 && <span className="mt-1 text-10.5px tabular-nums text-gray-400">{dayCount.done}/{dayCount.total}</span>}
+                      {dayCount.total > 0 && <span className="mt-1 text-11px tabular-nums text-gray-500 dark:text-gray-400">{dayCount.done}/{dayCount.total}</span>}
                     </button>
-                    <div className="flex-1 min-w-0 space-y-1 py-0.5">
-                      {holiday && <p className="text-11px font-medium text-red-500 dark:text-red-400 truncate">{holiday}</p>}
+                    <div className="flex-1 min-w-0">
+                      {holiday && <p className="pt-2 text-12px font-medium text-red-500 dark:text-red-400 truncate">{holiday}</p>}
                       {dayDdayList.map(d => (
-                        <button key={`dday-${d.id}`} onClick={() => openDday(d)} className="w-full flex items-center gap-1.5 text-left text-13px text-gray-800 dark:text-gray-100">
-                          <Flag size={12} className="flex-shrink-0 text-leaf-600 dark:text-leaf-400" />
+                        <button key={`dday-${d.id}`} onClick={() => openDday(d)} className="w-full min-h-[44px] flex items-center gap-2 text-left text-15px text-gray-800 dark:text-gray-100">
+                          <Flag size={14} className="flex-shrink-0 text-leaf-600 dark:text-leaf-400" />
                           <span className="truncate font-medium">{d.title}</span>
                         </button>
                       ))}
                       {daySchedules.map(sc => (
-                        <div key={`sch-${sc.id}`} className="flex items-center gap-2">
-                          <ScheduleCheck schedule={sc} size="sm" />
-                          <button onClick={() => setScheduleModalState({ schedule: sc })} className="flex-1 min-w-0 flex items-center gap-1.5 text-left">
-                            <CalendarDays size={12} className="flex-shrink-0 text-blue-500 dark:text-blue-400" />
-                            <span className="flex-shrink-0 text-11.5px tabular-nums font-medium text-gray-500 dark:text-gray-400">
+                        <div key={`sch-${sc.id}`} className="flex items-center gap-2.5 min-h-[44px]">
+                          <ScheduleCheck schedule={sc} />
+                          <button onClick={() => setScheduleModalState({ schedule: sc })} className="flex-1 min-w-0 min-h-[44px] flex items-center gap-1.5 text-left">
+                            <span className="flex-shrink-0 text-13px tabular-nums font-semibold text-blue-500 dark:text-blue-400">
                               {isMultiDay(sc) ? '기간' : sc.startTime ? timeRangeLabel(sc.startTime, sc.endTime) : '종일'}
                             </span>
-                            <span className={`truncate text-13px ${sc.completed ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-100'}`}>{sc.title}</span>
+                            <span className={`truncate text-15px ${sc.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{sc.title}</span>
                           </button>
                         </div>
                       ))}
                       {dayTodos.map(todo => {
                         const cat = categories.find(c => c.id === todo.categoryId);
                         return (
-                          <div key={todo.id} className="flex items-center gap-2">
-                            <button onClick={() => toggleTodo(todo.id)} aria-label={todo.completed ? '완료 취소' : '완료'} aria-pressed={todo.completed}
-                              className="flex-shrink-0 -m-1.5 p-1.5">
-                              <span className={`w-4 h-4 rounded-[5px] border-[1.5px] flex items-center justify-center transition-colors ${
-                                todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-300 dark:border-gray-600'
+                          <div key={todo.id} className="flex items-center min-h-[44px]">
+                            <button onClick={() => toggleTodo(todo.id)} aria-label={todo.completed ? `${todo.title} 완료 취소` : `${todo.title} 완료`} aria-pressed={todo.completed}
+                              className="flex-shrink-0 w-11 h-11 -ml-3 flex items-center justify-center">
+                              <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${
+                                todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-400 dark:border-gray-500'
                               }`}>
-                                {todo.completed && <Check size={10} className="text-white" strokeWidth={3.2} />}
+                                {todo.completed && <Check size={12} className="text-white" strokeWidth={3.2} />}
                               </span>
                             </button>
-                            <button onClick={() => openEdit(todo)} className="flex-1 min-w-0 flex items-center gap-1.5 text-left">
-                              {cat && <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color }} />}
-                              <span className={`truncate text-13px ${todo.completed || todo.skipped ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-100'}`}>{todo.title}</span>
+                            <button onClick={() => openEdit(todo)} className="flex-1 min-w-0 min-h-[44px] flex items-center gap-1.5 text-left">
+                              <span className={`truncate text-15px ${todo.completed || todo.skipped ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100'}`}>{todo.title}</span>
+                              {cat && <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color }} aria-hidden />}
                             </button>
                           </div>
                         );
                       })}
                       {empty && (
-                        <button onClick={() => handleDayClick(dateStr)} className="text-13px text-gray-300 dark:text-gray-600 py-0.5">비어 있어요</button>
+                        <button onClick={() => handleDayClick(dateStr)} className="w-full min-h-[44px] text-left text-sm text-gray-500 dark:text-gray-400">비어 있어요</button>
                       )}
                     </div>
                     <button onClick={() => handleDayClick(dateStr)} aria-label={`${format(day, 'M월 d일')}에 추가`}
-                      className="btn-icon w-8 h-8 flex-shrink-0 -mr-1">
-                      <Plus size={16} />
+                      className="m-icon-btn self-start">
+                      <Plus size={20} />
                     </button>
                   </div>
                 );
@@ -807,7 +816,7 @@ export default function TodayPage() {
                           <div className="flex items-baseline justify-between">
                             <p className={`text-lg font-bold tabular-nums leading-tight ${isToday ? 'text-leaf-700 dark:text-leaf-300' : weekdayTone(holiday ? 0 : dow)}`}>{format(day, 'd')}</p>
                             {dayCount.total > 0 && (
-                              <p className="text-10px tabular-nums text-gray-400">{dayCount.done}/{dayCount.total}</p>
+                              <p className="text-10px tabular-nums text-gray-500 dark:text-gray-400">{dayCount.done}/{dayCount.total}</p>
                             )}
                           </div>
                           {holiday && <p className="text-10px font-medium text-red-500 dark:text-red-400 truncate" title={holiday}>{holiday}</p>}
@@ -823,7 +832,7 @@ export default function TodayPage() {
                             // 칸이 좁아도 제목이 먼저 보이게: 제목(좁으면 두 줄까지), 시간은 그 아래 작은 줄 (예전엔 시간이 앞에 붙어 제목이 밀려 사라짐)
                             <div key={`sch-${sc.id}`} title={sc.title}
                               className={`px-1.5 py-0.5 rounded-md ${sc.completed
-                                ? 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500'
+                                ? 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
                                 : isMultiDay(sc) ? 'bg-blue-100 text-blue-900 dark:bg-blue-800/70 dark:text-blue-50' : 'bg-blue-50 text-blue-800 dark:bg-blue-900/50 dark:text-blue-100'}`}>
                               <p className={`line-clamp-2 break-words text-12px font-medium leading-snug ${sc.completed ? 'line-through' : ''}`}>{sc.title}</p>
                               {sc.startTime && !isMultiDay(sc) && <p className="text-11px tabular-nums opacity-75">{timeRangeLabel(sc.startTime, sc.endTime)}</p>}
@@ -835,12 +844,12 @@ export default function TodayPage() {
                               onClick={() => toggleTodo(todo.id)}
                             >
                               <div className={`flex-shrink-0 mt-[3px] w-3.5 h-3.5 rounded-[4px] border-[1.5px] flex items-center justify-center transition-colors ${
-                                todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-300 dark:border-gray-600 group-hover:border-leaf-500'
+                                todo.completed ? 'bg-leaf-600 border-leaf-600' : 'border-gray-400 dark:border-gray-500 group-hover:border-leaf-500'
                               }`}>
                                 {todo.completed && <Check size={9} className="text-white" strokeWidth={3.5} />}
                               </div>
                               <span className={`text-12.5px leading-snug break-words ${
-                                todo.completed || todo.skipped ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-100'
+                                todo.completed || todo.skipped ? 'line-through text-gray-500 dark:text-gray-400' : 'text-gray-800 dark:text-gray-100'
                               }`}>{todo.title}</span>
                             </div>
                           ))}
@@ -868,7 +877,7 @@ export default function TodayPage() {
                           <button
                             onClick={() => { setWeekAddDate(dateStr); setWeekAddTitle(''); }}
                             aria-label="이 날에 할 일 추가"
-                            className="mt-1 w-full flex items-center justify-center rounded-md text-gray-300 dark:text-gray-600 hover:text-leaf-600 hover:bg-white dark:hover:bg-gray-800 transition-colors flex-shrink-0 py-1"
+                            className="mt-1 w-full flex items-center justify-center rounded-md text-gray-400 dark:text-gray-500 hover:text-leaf-600 hover:bg-white dark:hover:bg-gray-800 transition-colors flex-shrink-0 py-1"
                           >
                             <Plus size={12} />
                           </button>

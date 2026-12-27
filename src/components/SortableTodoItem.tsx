@@ -41,11 +41,12 @@ export default function SortableTodoItem({ todo, onEdit, actions, completeMovesT
       <div
         {...attributes}
         {...listeners}
-        className="absolute left-0 top-0 bottom-0 w-5 flex items-center justify-center cursor-grab active:cursor-grabbing opacity-0 group-hover/drag:opacity-100 transition-opacity z-10 touch-none"
+        aria-label={`${todo.title} 순서 바꾸기`}
+        className="absolute left-0 top-0 bottom-0 w-5 touch:w-6 flex items-center justify-center cursor-grab active:cursor-grabbing opacity-0 touch:opacity-100 group-hover/drag:opacity-100 transition-opacity z-10 touch-none"
       >
-        <GripVertical size={13} className="text-gray-300 dark:text-gray-600" />
+        <GripVertical size={13} className="text-gray-400 dark:text-gray-500" />
       </div>
-      <div className="pl-2">
+      <div className="pl-2 touch:pl-4">
         <TodoItem todo={todo} onEdit={onEdit} actions={actions} completeMovesToToday={completeMovesToToday} />
       </div>
     </div>

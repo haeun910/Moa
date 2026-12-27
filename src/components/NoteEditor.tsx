@@ -5,6 +5,8 @@ import { ChevronLeft, Pin, PinOff, Trash2, Folder, Check, PenLine } from 'lucide
 import { format } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import { dropNoteDraftFor, keepNoteDraft, noteSignature, rememberNoteContent } from '../lib/noteDraft';
 import type { Note } from '../types';
 import { LIMITS } from '../lib/limits';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -86,6 +88,9 @@ function caretTop(ta: HTMLTextAreaElement, pos: number): number {
 // 메모 편집기: 쓰는 대로 자동 저장 (저장 버튼 없음). PC에서는 오른쪽 칸, 휴대폰에서는 전체 화면으로 사용
 export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, onDeleted, fullscreen }: Props) {
   const { noteFolders, addNote, updateNote, deleteNote } = useApp();
+  const { user } = useAuth();
+  const userIdRef = useRef(user?.id);
+  userIdRef.current = user?.id;
   const [title, setTitle] = useState(note?.title ?? '');
   const [content, setContent] = useState(note?.content ?? '');
   const [folderId, setFolderId] = useState<string | null>(note?.folderId ?? defaultFolderId);
@@ -99,6 +104,9 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
   const idRef = useRef<string | null>(note?.id ?? null);
   const latest = useRef({ title, content, folderId, pinned });
   latest.current = { title, content, folderId, pinned };
+  // 서버에 있을 수 있는 내용들: 열 때의 내용과 그 뒤로 서버에 보낸 내용.
+  // 떠날 때 적어 두는 글에 함께 적어서, 다음에 열 때 그사이 다른 기기에서 고친 메모를 덮어쓰지 않게 함 (noteDraft.ts)
+  const [known] = useState<string[]>(() => (note ? [noteSignature(note.title, note.content)] : []));
   const dirtyRef = useRef(false);
   const editedRef = useRef(false); // 이번에 열어서 실제로 고쳤는지 (안 고친 메모는 닫을 때 건드리지 않음)
   const creatingRef = useRef<Promise<void> | null>(null);
@@ -124,18 +132,23 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
         // 만드는 도중 또 저장이 불리면 중복 생성되지 않도록 기다렸다가 수정으로 처리
         if (creatingRef.current) { await creatingRef.current; dirtyRef.current = true; return save(); }
         creatingRef.current = (async () => {
+          rememberNoteContent(known, t, c);
           const created = await addNote(t, c, f);
           if (created) {
             idRef.current = created.id;
-            if (p) await updateNote(created.id, { pinned: true });
+            if (p) await updateNote(created.id, { pinned: true }).catch(() => { /* 실패 알림은 공통 처리에서 띄움 */ });
             onCreated(created);
           }
         })();
         await creatingRef.current;
         creatingRef.current = null;
       } else {
+        rememberNoteContent(known, t, c);
         await updateNote(idRef.current, { title: t, content: c });
       }
+      // 서버에 닿았으니 떠날 때 적어 둔 것은 필요 없음.
+      // 이 메모가 방금 저장한 내용과 같은 것만 지움 (그사이 더 쓴 글이나, 다른 메모가 적어 둔 것은 그대로 둠)
+      if (!dirtyRef.current) dropNoteDraftFor(idRef.current, t, c);
       setStatus('saved');
     } catch {
       // 실패 알림은 공통 처리(AppContext)에서 띄움. 다음 입력 때 다시 저장 시도
@@ -152,6 +165,30 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
   }
 
+  // 창을 닫거나 새로 고치거나 다른 앱으로 넘어갈 때: 자동 저장을 기다리지 않고 바로 저장
+  // (안 그러면 마지막에 친 글이 저장 전에 사라짐)
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    function saveNow() {
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      // 창이 닫히면 서버 저장이 끝나기 전에 끊길 수 있어서, 이 기기에 먼저 적어 둠 (다음에 열 때 마저 저장)
+      const userId = userIdRef.current;
+      if (dirtyRef.current && userId) {
+        const { title, content, folderId } = latest.current;
+        keepNoteDraft({ userId, id: idRef.current, title, content, folderId, at: Date.now(), known: [...known] });
+      }
+      void saveRef.current();
+    }
+    function onVisibility() { if (document.visibilityState === 'hidden') saveNow(); }
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', saveNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', saveNow);
+    };
+  }, [known]);
+
   // 다른 메모로 넘어가거나 닫을 때: 남은 변경은 바로 저장, 내용을 다 지운 메모는 삭제
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -160,7 +197,8 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
     save();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 입력칸 높이를 글 길이에 맞춤 (입력칸 안에 따로 스크롤이 생기지 않고 화면 전체가 스크롤됨)
+  // 입력칸 높이를 글 길이에 맞춤 (입력칸 안에 따로 스크롤이 생기지 않고 화면 전체가 스크롤됨).
+  // 입력칸은 계산한 높이보다 줄어들면 안 됨: 줄어들면 넘친 글이 잘려서 아래쪽으로 갈 방법이 없어짐
   useLayoutEffect(() => {
     const ta = contentRef.current;
     const box = scrollRef.current;
@@ -253,13 +291,13 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
 
   function changeFolder(next: string | null) {
     setFolderId(next);
-    if (idRef.current) updateNote(idRef.current, { folderId: next });
+    if (idRef.current) void updateNote(idRef.current, { folderId: next }).catch(() => { /* 실패 알림은 공통 처리에서 띄움 */ });
   }
 
   function togglePin() {
     const next = !pinned;
     setPinned(next);
-    if (idRef.current) updateNote(idRef.current, { pinned: next });
+    if (idRef.current) void updateNote(idRef.current, { pinned: next }).catch(() => { /* 실패 알림은 공통 처리에서 띄움 */ });
   }
 
   function handleDelete() {
@@ -278,48 +316,48 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       {/* 도구 줄 */}
       <div className="flex-shrink-0 flex items-center gap-2 px-3 sm:px-5 h-14 border-b border-gray-100 dark:border-gray-800">
         {onClose && (
-          <button onClick={onClose} className="flex items-center gap-0.5 -ml-1 pr-2 text-sm font-medium text-leaf-600 dark:text-leaf-400">
+          <button onClick={onClose} className="flex items-center gap-0.5 min-h-[44px] -ml-1 pr-2 text-sm font-medium text-leaf-600 dark:text-leaf-400">
             <ChevronLeft size={20} /> 메모
           </button>
         )}
         <div className="relative flex items-center">
-          <Folder size={14} className="absolute left-2.5 text-gray-400 pointer-events-none" />
+          <Folder size={14} className="absolute left-2.5 text-gray-500 dark:text-gray-400 pointer-events-none" />
           <select
             value={folderId ?? ''}
             onChange={e => changeFolder(e.target.value || null)}
             aria-label="폴더"
-            className="pl-8 pr-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-xs font-medium text-gray-600 dark:text-gray-300 border-0 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 max-w-[140px] truncate cursor-pointer"
+            className="pl-8 pr-3 py-1.5 touch:py-2.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-xs touch:text-13px font-medium text-gray-600 dark:text-gray-300 border-0 focus:outline-none focus:ring-2 focus:ring-leaf-500/25 focus:border-leaf-500 max-w-[140px] truncate cursor-pointer"
           >
             <option value="">폴더 없음</option>
             {noteFolders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
-        <span className="flex-1 min-w-0 text-11px text-gray-400 truncate text-right sm:text-left">
+        <span className="flex-1 min-w-0 text-11px text-gray-500 dark:text-gray-400 truncate text-right sm:text-left">
           {status === 'saving' ? '저장 중...' : status === 'saved' ? <span className="inline-flex items-center gap-0.5"><Check size={11} />저장됨</span> : ''}
         </span>
         {mode === 'edit' ? (
           <button onClick={finishEditing} title="꾸며진 모양으로 보기"
-            className="h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+            className="tap-tall h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
             <Check size={15} />완료
           </button>
         ) : (
           <button onClick={() => startEditing(content.length)} title="고치기"
-            className="h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+            className="tap-tall h-8 px-2.5 rounded-lg flex items-center gap-1 text-13px font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
             <PenLine size={15} />편집
           </button>
         )}
         <button onClick={togglePin} aria-label={pinned ? '고정 해제' : '맨 위에 고정'} title={pinned ? '고정 해제' : '맨 위에 고정'}
-          className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${pinned ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
+          className={`tap-tall w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${pinned ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
           {pinned ? <PinOff size={16} /> : <Pin size={16} />}
         </button>
         {confirmDelete ? (
           <div className="flex items-center gap-1">
-            <button onClick={() => setConfirmDelete(false)} className="px-2 py-1.5 rounded-lg text-xs text-gray-500 bg-gray-100 dark:bg-gray-800">취소</button>
+            <button onClick={() => setConfirmDelete(false)} className="px-2 py-1.5 rounded-lg text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800">취소</button>
             <button onClick={handleDelete} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-red-500">삭제</button>
           </div>
         ) : (
           <button onClick={() => setConfirmDelete(true)} aria-label="메모 삭제" title="메모 삭제"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+            className="tap-tall w-8 h-8 rounded-lg flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
             <Trash2 size={16} />
           </button>
         )}
@@ -335,7 +373,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
       {/* 본문 */}
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
         <div className="max-w-3xl mx-auto px-5 sm:px-8 py-5 flex flex-col min-h-full">
-          <p className="text-11px text-gray-400 dark:text-gray-500 text-center mb-3">{updatedLabel}</p>
+          <p className="text-11px text-gray-500 dark:text-gray-400 text-center mb-3">{updatedLabel}</p>
           <input maxLength={LIMITS.title}
             ref={titleRef}
             value={title}
@@ -357,7 +395,7 @@ export default function NoteEditor({ note, defaultFolderId, onCreated, onClose, 
               onKeyDown={e => { handleFormatShortcut(e); }}
               placeholder={'내용을 입력하세요\n\n# 제목   - 목록   - [ ] 체크리스트   **굵게**\n주소를 붙여 넣으면 링크가 돼요'}
               aria-label="메모 내용"
-              className="flex-1 w-full min-h-[50vh] bg-transparent text-15px leading-relaxed text-gray-800 dark:text-gray-100 placeholder-gray-300 dark:placeholder-gray-600 focus:outline-none resize-none overflow-hidden"
+              className="grow shrink-0 basis-auto w-full min-h-[50vh] bg-transparent text-15px leading-relaxed text-gray-800 dark:text-gray-100 placeholder-gray-300 dark:placeholder-gray-600 focus:outline-none resize-none overflow-hidden"
             />
           ) : (
             // 보기: 글을 누르면 그 자리에서 고치기 시작 (링크·체크박스는 그대로 동작)

@@ -65,7 +65,7 @@ export default function AchievementModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-panel max-w-2xl" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="성취 리포트" className="modal-panel max-w-2xl" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="px-6 sm:px-7 pt-6 pb-5 flex-shrink-0 flex items-start justify-between gap-4">
           <div>
@@ -94,7 +94,7 @@ export default function AchievementModal({ onClose }: { onClose: () => void }) {
               <div key={s.label} className="px-4 py-4 bg-white dark:bg-gray-900">
                 <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{s.label}</p>
                 <p className="mt-1.5 text-28px leading-none font-bold tracking-[-0.03em] tabular-nums text-gray-900 dark:text-white">
-                  {s.value}<span className="text-sm font-semibold text-gray-400 ml-0.5">{s.unit}</span>
+                  {s.value}<span className="text-sm font-semibold text-gray-500 dark:text-gray-400 ml-0.5">{s.unit}</span>
                 </p>
               </div>
             ))}
@@ -167,7 +167,7 @@ export default function AchievementModal({ onClose }: { onClose: () => void }) {
                         )}
                       </div>
                     </div>
-                    <span className={`text-10px tabular-nums ${isLast ? 'font-bold text-gray-900 dark:text-white' : 'text-gray-400'}`}>{d.shortLabel}</span>
+                    <span className={`text-10px tabular-nums ${isLast ? 'font-bold text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'}`}>{d.shortLabel}</span>
                   </div>
                 );
               })}
@@ -189,7 +189,7 @@ export default function AchievementModal({ onClose }: { onClose: () => void }) {
                           <span className="font-medium text-gray-800 dark:text-gray-200">{cat.name}</span>
                         </div>
                         <div className="flex items-center gap-2.5 tabular-nums">
-                          <span className="text-gray-400 text-xs">{cc}/{ct}</span>
+                          <span className="text-gray-500 dark:text-gray-400 text-xs">{cc}/{ct}</span>
                           <span className="font-semibold text-gray-900 dark:text-white w-9 text-right">{pct}%</span>
                         </div>
                       </div>

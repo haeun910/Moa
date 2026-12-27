@@ -42,33 +42,33 @@ export default function FeedbackListModal({ onClose }: { onClose: () => void }) 
 
   return (
     <div className="modal-overlay" onClick={handleBackdrop}>
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[85dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="받은 의견" className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[85dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex-shrink-0 px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Inbox size={17} className="text-leaf-600" />
             <h2 className="text-base font-bold text-gray-900 dark:text-white">받은 의견</h2>
-            {items && <span className="text-10px font-semibold text-gray-500 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-full">{items.length}</span>}
+            {items && <span className="text-10px font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded-full">{items.length}</span>}
           </div>
           <div className="flex items-center gap-1">
             <button onClick={load} aria-label="새로고침"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
               <RefreshCw size={15} />
             </button>
             <button onClick={onClose} aria-label="닫기"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
               <X size={17} />
             </button>
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2">
-          {items === null && <p className="text-sm text-gray-400 text-center py-10">불러오는 중...</p>}
+          {items === null && <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-10">불러오는 중...</p>}
           {error && <p className="text-sm text-red-500 text-center py-4">{error}</p>}
-          {items && items.length === 0 && !error && <p className="text-sm text-gray-400 text-center py-10">아직 받은 의견이 없어요</p>}
+          {items && items.length === 0 && !error && <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-10">아직 받은 의견이 없어요</p>}
           {items?.map(f => (
             <div key={f.id} className="group rounded-xl border border-gray-200 dark:border-gray-800 p-3">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-11px text-gray-400">
+                <span className="text-11px text-gray-500 dark:text-gray-400">
                   {format(parseISO(f.created_at), 'yyyy.M.d HH:mm')}{f.app_version ? ` · v${f.app_version}` : ''}
                 </span>
                 <button onClick={() => remove(f.id)} aria-label="삭제"

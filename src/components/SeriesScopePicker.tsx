@@ -35,7 +35,7 @@ export default function SeriesScopePicker({ scope, onChange, seriesCount, follow
         ))}
       </div>
       {scope !== 'one' && (
-        <p className="text-11px text-gray-400">날짜 변경은 이 항목에만 적용되고, 나머지 내용은 선택한 범위에 모두 적용돼요.</p>
+        <p className="text-11px text-gray-500 dark:text-gray-400">날짜 변경은 이 항목에만 적용되고, 나머지 내용은 선택한 범위에 모두 적용돼요.</p>
       )}
     </div>
   );
