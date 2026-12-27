@@ -59,8 +59,18 @@ export function isSaveErrorHandled(err: unknown): boolean {
   return !!err && typeof err === 'object' && !!(err as Record<symbol, boolean>)[HANDLED];
 }
 
+// 서버가 계정당 항목 수 상한(028 마이그레이션의 moa_row_limit)으로 거절했는지
+function isRowLimitError(err: unknown): boolean {
+  const message = err && typeof err === 'object' ? (err as { message?: unknown }).message : null;
+  return typeof message === 'string' && message.includes('moa_row_limit');
+}
+
 // 저장(추가/수정/삭제) 실패 시 공통 문구
-export function showSaveError() {
+export function showSaveError(err?: unknown) {
+  if (isRowLimitError(err)) {
+    showToast('한 계정에 담을 수 있는 개수를 넘어서 저장하지 못했어요. 필요 없는 항목을 지운 뒤 다시 시도해주세요.', 'error', 7000);
+    return;
+  }
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   showToast(
     offline

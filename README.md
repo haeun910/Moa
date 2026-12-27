@@ -52,7 +52,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key-here
 
 Supabase 대시보드 → **SQL Editor**에서 실행합니다.
 
-**새 프로젝트:** [`supabase/schema.sql`](supabase/schema.sql) 하나만 실행하면 됩니다. 모든 테이블, RLS 정책, 함수, 신규 가입자 기본 카테고리까지 마이그레이션 001~016, 018~025, 027을 모두 실행한 것과 같은 상태가 됩니다. 실행 전에 파일 안의 관리자 계정 UUID를 본인 것으로 바꾸세요. (`017_timebox_push_cron.sql`은 아래 "알림" 설정을 마친 뒤에, `026_guest_cleanup_cron.sql`(30일 넘게 안 쓴 체험 계정 매일 정리)은 schema.sql 다음에 따로 실행)
+**새 프로젝트:** [`supabase/schema.sql`](supabase/schema.sql) 하나만 실행하면 됩니다. 모든 테이블, RLS 정책, 함수, 신규 가입자 기본 카테고리까지 마이그레이션 001~016, 018~025, 027, 028을 모두 실행한 것과 같은 상태가 됩니다. 실행 전에 파일 안의 관리자 계정 UUID를 본인 것으로 바꾸세요. (`017_timebox_push_cron.sql`은 아래 "알림" 설정을 마친 뒤에, `026_guest_cleanup_cron.sql`(30일 넘게 안 쓴 체험 계정 매일 정리)은 schema.sql 다음에 따로 실행)
 
 **이미 운영 중인 DB:** `schema.sql`은 실행하지 말고, [`supabase/migrations/`](supabase/migrations/)에서 아직 실행하지 않은 파일만 번호 순서대로 실행합니다. 예를 들어 `018_hardening.sql`은 순서 바꾸기를 요청 한 번으로 저장하는 함수, 남의 데이터를 연결하지 못하게 막는 검사, 글자 수 상한을 추가합니다. 실행하지 않아도 앱은 동작하지만(예전 방식으로 저장) 보안 검사는 빠집니다.
 
@@ -109,7 +109,9 @@ Google 로그인을 쓰려면 Supabase 대시보드 → **Authentication → Pro
 
 | 증상 | 확인 / 해결 |
 | --- | --- |
-| 알림 칸에 "알림 서버 설정이 아직 안 되어 있어요" | 배포 환경에 `VITE_VAPID_PUBLIC_KEY`가 없거나, 넣은 뒤 다시 배포하지 않음 |
+| 알림 칸에 "지금은 알림을 사용할 수 없어요" | 배포 환경에 `VITE_VAPID_PUBLIC_KEY`가 없거나, 넣은 뒤 다시 배포하지 않음 |
+| 테스트 알림: "방금 보냈어요" 또는 "하루 30번까지" | 정상 동작. 테스트 알림은 10초에 한 번, 하루 30번까지 보낼 수 있음 (`028_limits_push_safety.sql`) |
+| 알림 켜기: "이 브라우저의 알림은 아직 지원하지 않아요" | 그 브라우저의 알림 서비스 주소가 허용 목록(구글, 애플, 모질라, 마이크로소프트)에 없음. 목록은 `028_limits_push_safety.sql`의 `is_push_endpoint_allowed`와 함수의 `PUSH_HOSTS` 두 곳 |
 | 테스트 알림: `Failed to send a request to the Edge Function` | 함수 주소가 `send-timebox-push`가 아님 (4번 주의사항) |
 | 테스트 알림: `500 · VAPID keys are not configured` | Edge Functions → Secrets에 VAPID 키가 없음 |
 | 테스트는 되는데 블록 알림만 안 옴 | SQL Editor에서 `select status_code, content, created from net._http_response order by created desc limit 5;` 실행 |
