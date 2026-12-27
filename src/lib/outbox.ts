@@ -7,6 +7,7 @@
 // - 보관한 요청에는 응답이 없으므로, 보낸 내용으로 "성공" 응답을 만들어 돌려줌 (화면은 그대로 진행)
 // - 같은 요청이 두 번 가도 결과가 같게(추가는 같은 id면 중복 오류 → 이미 반영된 것으로 봄) 만들어 둠
 import { offlineStore } from './offlineStore';
+import { cancelEchoes, describeWrite, expectEchoes, settleWrite } from './writeTracker';
 
 export interface OutboxEntry {
   seq: number;
@@ -223,9 +224,15 @@ export function createOfflineFetch(baseFetch: typeof fetch = (...args) => fetch(
       void drainOutbox();
       return syntheticResponse(draft);
     }
+    // 내가 보낸 변경의 실시간 알림을 알아보도록 보낸 줄을 적어 둠 (writeTracker.ts)
+    const info = describeWrite(url, method, draft.body);
+    if (info) expectEchoes(info);
     try {
-      return await baseFetch(input, leavingInit(init, draft.body));
+      const res = await baseFetch(input, leavingInit(init, draft.body));
+      if (info) settleWrite(info, res.ok);
+      return res;
     } catch (err) {
+      if (info) cancelEchoes(info);
       if (init?.signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) throw err;
       // 네트워크 오류(서버에 닿지 못함) → 보관했다가 다시 보냄. 실제로는 닿았더라도 다시 보내도 결과가 같음
       await enqueue(draft);
@@ -259,11 +266,15 @@ export async function drainOutbox(): Promise<void> {
       headers.set('authorization', `Bearer ${token}`);
       headers.set('apikey', config.apiKey);
       let res: Response;
+      const info = describeWrite(entry.url, entry.method, entry.body);
+      if (info) expectEchoes(info);
       try {
         res = await config.baseFetch(entry.url, { method: entry.method, headers, body: entry.body ?? undefined });
       } catch {
+        if (info) cancelEchoes(info);
         break; // 아직 연결이 불안정함 → 다음에
       }
+      if (info) settleWrite(info, res.ok);
       if (res.ok) {
         sent++;
         await remove(entry);
