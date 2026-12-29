@@ -258,7 +258,11 @@ export async function buildImportPlan(raw: string, userId: string, current: Curr
     const name = text(src.name, LIMITS.subcategoryName, 1)?.trim();
     if (!categoryId || !name) return undefined; // 카테고리 없는 하위카테고리는 둘 곳이 없음
     subByName.set(subKey(categoryId, name), id);
-    return withTimes({ category_id: categoryId, name, notes: optText(src.notes, LIMITS.longText), sort_order: int(src.sort_order) }, src, ['created_at']);
+    const archivedAt = timestamp(src.archived_at); // 보관한 하위카테고리는 보관한 채로 (030). 없으면 칸을 아예 안 보냄
+    return withTimes({
+      ...(archivedAt ? { archived_at: archivedAt } : {}),
+      category_id: categoryId, name, notes: optText(src.notes, LIMITS.longText), sort_order: int(src.sort_order),
+    }, src, ['created_at']);
   }, src => {
     const categoryId = ref('categories', src.category_id);
     return categoryId && typeof src.name === 'string' ? subByName.get(subKey(categoryId, src.name)) : undefined;

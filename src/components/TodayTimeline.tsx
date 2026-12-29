@@ -25,14 +25,15 @@ const LABEL_PX = 40; // 왼쪽 시간 글자 칸 너비
 
 // 홈 화면: 오늘 하루 타임박스를 세로 시간표로 한눈에 (지금 하는 것 / 다음 할 것 + 지금 시각 선)
 export default function TodayTimeline() {
-  const { timeblocks, activeTodos: todos, categories, schedules, ddays, setCurrentScreen } = useApp();
+  const { timeblocks, todos: allTodos, activeTodos: todos, categories, schedules, ddays, setCurrentScreen } = useApp();
   const now = useNow();
   const todayKey = format(now, 'yyyy-MM-dd');
   const nowMin = minutesNow(now);
   const [modal, setModal] = useState<{ block?: TimeBlock; draft?: TimeBlockDraft } | null>(null);
   const [scheduleModal, setScheduleModal] = useState<ScheduleItem | null>(null);
 
-  const todosById = useMemo(() => new Map(todos.map(t => [t.id, t])), [todos]);
+  // 블록에 연결된 할 일은 보관한 카테고리·하위카테고리 것이어도 찾아야 완료·제목·색이 맞음
+  const todosById = useMemo(() => new Map(allTodos.map(t => [t.id, t])), [allTodos]);
   const categoriesById = useMemo(() => new Map(categories.map(c => [c.id, c])), [categories]);
 
   // 어젯밤 시작해 자정을 넘긴 블록의 오늘 부분도 같이 보여줌 (times: 블록의 실제 시작·끝 시각)

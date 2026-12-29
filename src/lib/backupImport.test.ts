@@ -65,6 +65,15 @@ describe('buildImportPlan', () => {
     expect(plan.rows.categories.find(c => c.name === '공부')).not.toHaveProperty('archived_at');
   });
 
+  it('보관한 하위카테고리도 보관한 채로 가져오고, 보관 기록이 없으면 그 칸을 보내지 않음 (030)', async () => {
+    const file = JSON.parse(backup(ME));
+    const plain = await buildImportPlan(JSON.stringify(file), ME, empty);
+    expect(plain.rows.subcategories[0]).not.toHaveProperty('archived_at');
+    file.subcategories[0].archived_at = '2026-12-28T03:00:00Z';
+    const plan = await buildImportPlan(JSON.stringify(file), ME, empty);
+    expect(plan.rows.subcategories[0]).toMatchObject({ name: '영어', archived_at: '2026-12-28T03:00:00.000Z' });
+  });
+
   it('이미 있는 항목은 그대로 두고 없는 것만 넣음 (두 번 가져와도 늘지 않음)', async () => {
     const first = await buildImportPlan(backup(ME), ME, empty);
     const current: CurrentData = {

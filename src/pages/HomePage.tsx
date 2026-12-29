@@ -256,7 +256,8 @@ export default function HomePage() {
 
 function DesktopHome() {
   const {
-    activeTodos: todos, // 보관한 카테고리의 할 일은 홈에서 뺌
+    activeTodos: todos, // 보관한 카테고리·하위카테고리의 할 일은 홈에서 뺌
+    todos: allTodos, // 타임박스 블록에 연결된 할 일 찾기용 (보관한 것도 완료 여부는 그대로 보여야 함)
     schedules, ddays, timeblocks, monthlyGoals, notices, settings,
     toggleMonthlyGoal, setCurrentScreen, setSelectedDate,
   } = useApp();
@@ -305,7 +306,7 @@ function DesktopHome() {
   // 2주 넘은 밀린 일은 "오래된 할 일"로 접어 두고 숫자에는 안 셈 (한동안 안 쓰다 와도 숫자에 겁먹지 않게)
   const { recent: overdue, old: oldOverdue } = splitOverdue(overdueTodos(todos, todayKey), todayKey);
   const dueSoon = dueSoonTodos(todos, now);
-  const todosById = new Map(todos.map(t => [t.id, t]));
+  const todosById = new Map(allTodos.map(t => [t.id, t]));
   const box = timeboxMinutes(timeblocks, todayKey, b => blockDone(b, todosById));
 
   // ── 오늘 목록 ──

@@ -41,6 +41,7 @@ create table if not exists public.subcategories (
   sort_order  integer not null default 0,
   created_at  timestamptz not null default now(),
   notes       text,                          -- 저장소 화면에서만 보이는 하위카테고리 메모
+  archived_at timestamptz,                   -- 보관한 시각 (비어 있으면 쓰는 중) (030)
   constraint subcategories_name_length  check (char_length(name) <= 200),
   constraint subcategories_notes_length check (char_length(notes) <= 20000)
 );

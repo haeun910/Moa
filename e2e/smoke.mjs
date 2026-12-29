@@ -1449,6 +1449,115 @@ try {
     await context.close();
   }
 
+  // 24) 끝난 하위카테고리 보관하기: 카테고리는 그대로 두고 그 하위카테고리만 홈·밀린 할 일·저장소에서 빠짐, 되돌리기·다시 꺼내기
+  {
+    const { context, page, errors } = await loggedInContext({ viewport: { width: 1440, height: 1000 } });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+    const yesterday = (() => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+    const base = { user_id: USER_ID, completed: false, due_date: null, is_dday: false, start_time: null, notes: null, series_id: null, skipped: false, category_id: 'c-school', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+    const cats = [{ id: 'c-school', user_id: USER_ID, name: '학교', color: '#4F73A8', description: null, is_default: false, sort_order: 0, created_at: '2026-01-01T00:00:00Z' }];
+    const subs = [['s-1', '1학기'], ['s-2', '2학기']].map(([id, name], i) => ({ id, user_id: USER_ID, category_id: 'c-school', name, notes: null, sort_order: i, created_at: '2026-01-01T00:00:00Z' }));
+    const rows = [
+      { ...base, id: 'b1', title: '기말 과제 내기', subcategory_id: 's-1', date: today, sort_order: 1 },
+      { ...base, id: 'b2', title: '기말 오답 정리', subcategory_id: 's-1', date: yesterday, sort_order: 2 },
+      { ...base, id: 'b3', title: '노트 스캔하기', subcategory_id: 's-1', date: null, sort_order: 3 },
+      { ...base, id: 'b4', title: '수강신청 하기', subcategory_id: 's-2', date: today, sort_order: 4 },
+      { ...base, id: 'b5', title: '학생증 재발급', subcategory_id: null, date: null, sort_order: 5 },
+    ];
+    const writes = [];
+    await page.route(`${SUPABASE}/rest/v1/**`, route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const table = url.pathname.replace('/rest/v1/', '');
+      if (req.method() !== 'GET') {
+        writes.push(`${req.method()} ${table} ${url.search} ${req.postData() ?? ''}`);
+        return route.fulfill({ json: [] });
+      }
+      const first = !Number(url.searchParams.get('offset') ?? 0);
+      if (table === 'todos') return route.fulfill({ json: first ? rows : [] });
+      if (table === 'categories') return route.fulfill({ json: cats });
+      if (table === 'subcategories') return route.fulfill({ json: first ? subs : [] });
+      return route.fallback();
+    });
+    const wrote = async (test, what) => {
+      for (let i = 0; i < 30 && !writes.some(test); i++) await page.waitForTimeout(100);
+      if (!writes.some(test)) throw new Error(`${what} 저장 안 됨: ${writes.join(' | ')}`);
+    };
+    const nav = name => page.getByRole('button', { name, exact: true }).first().click();
+    const main = page.locator('main');
+    const openSubcats = async () => {
+      await nav('설정');
+      await page.getByRole('button', { name: '할 일 정리' }).first().click(); // 컴퓨터 설정은 왼쪽 분류에서 고름
+      await page.getByRole('button', { name: /카테고리 관리/ }).first().click();
+      await page.getByRole('heading', { name: '카테고리 관리' }).waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: '하위카테고리 관리' }).first().click();
+    };
+    try {
+      await page.goto(BASE);
+      await main.getByText('기말 과제 내기').waitFor({ timeout: 15000 });
+      if (!(await main.getByText(/밀린 할 일 1개/).count())) throw new Error('보관 전에는 어제 못 끝낸 1학기 할 일이 밀린 할 일로 셈해져야 함');
+      await openSubcats();
+      // 보관 → 안내 → 보관 → 되돌리기 (원래 자리 그대로)
+      await page.getByRole('button', { name: '1학기 보관' }).click();
+      const note = page.getByRole('status').filter({ hasText: '보관하면' });
+      await note.waitFor({ timeout: 3000 });
+      if (!/할 일 3개는 지워지지 않고/.test(await note.innerText()) || !/끝내지 않은 할 일 3개/.test(await note.innerText())) throw new Error(`안내 문구: ${await note.innerText()}`);
+      await page.getByRole('button', { name: '보관', exact: true }).click();
+      await wrote(w => w.startsWith('PATCH subcategories') && w.includes('s-1') && /"archived_at":"20/.test(w), '하위카테고리 보관');
+      if (writes.some(w => w.startsWith('PATCH categories'))) throw new Error('하위카테고리를 보관했는데 카테고리가 바뀜');
+      await page.getByText('1학기를 보관했어요').waitFor({ timeout: 3000 });
+      await page.getByRole('button', { name: '되돌리기' }).click();
+      await wrote(w => w.startsWith('PATCH subcategories') && w.includes('s-1') && w.includes('"archived_at":null') && !w.includes('sort_order'), '되돌리기');
+      await page.getByRole('button', { name: '1학기 보관' }).waitFor({ timeout: 3000 });
+      // 다시 보관
+      await page.getByRole('button', { name: '1학기 보관' }).click();
+      await page.getByRole('button', { name: '보관', exact: true }).click();
+      await page.getByRole('button', { name: /보관한 하위카테고리 1개/ }).waitFor({ timeout: 3000 });
+      if (await page.getByRole('button', { name: '1학기 보관' }).count()) throw new Error('보관한 하위카테고리가 쓰는 중 목록에 남아 있음');
+      if (!(await page.getByRole('button', { name: '학교 보관' }).count())) throw new Error('카테고리는 그대로 쓰는 중이어야 함');
+      if ((await page.getByRole('button', { name: '하위카테고리 관리' }).first().innerText()).trim() !== '1') throw new Error('카테고리 줄의 하위카테고리 수는 쓰는 중인 것만 세야 함');
+      await page.getByRole('button', { name: /보관한 하위카테고리 1개/ }).click();
+      await page.getByRole('button', { name: '1학기 다시 꺼내기' }).waitFor({ timeout: 3000 });
+      // 같은 이름으로 새로 만들면 보관함에 있다고 알려줌
+      await page.getByRole('button', { name: '하위카테고리 추가' }).click();
+      await page.getByPlaceholder('하위카테고리 이름').fill('1학기');
+      await page.getByPlaceholder('하위카테고리 이름').press('Enter');
+      await page.getByText(/'1학기'는 보관한 하위카테고리에 있어요/).waitFor({ timeout: 3000 });
+      if (writes.some(w => w.startsWith('POST subcategories'))) throw new Error('같은 이름의 하위카테고리가 새로 만들어짐');
+
+      // 홈: 그 하위카테고리의 할 일만 빠지고 같은 카테고리의 다른 할 일은 그대로
+      await nav('홈');
+      await main.getByText('수강신청 하기').waitFor({ timeout: 5000 });
+      if (await main.getByText('기말 과제 내기').count()) throw new Error('홈 오늘 할 일에 보관한 하위카테고리의 할 일이 보임');
+      if (await main.getByText(/밀린 할 일 \d+개/).count()) throw new Error('보관한 하위카테고리의 할 일이 밀린 할 일로 셈해짐');
+      // 저장소: 그 하위카테고리 묶음·칩과 할 일이 안 보임
+      await nav('저장소');
+      await main.getByText('학생증 재발급').waitFor({ timeout: 5000 });
+      if (await main.getByText('노트 스캔하기').count()) throw new Error('저장소에 보관한 하위카테고리의 할 일이 보임');
+      if (await main.getByText('1학기', { exact: true }).count()) throw new Error('저장소에 보관한 하위카테고리 묶음·칩이 보임');
+      if (!(await main.getByText('2학기', { exact: true }).count())) throw new Error('저장소에 쓰는 중인 하위카테고리 칩이 안 보임');
+      // 달력: 지난 기록으로 남음 (월 달력은 하위카테고리 이름으로 묶어 보여줌)
+      await nav('달력');
+      await main.getByText('1학기').first().waitFor({ timeout: 5000 });
+      console.log('✅ 하위카테고리 보관: 카테고리는 그대로, 그 할 일만 홈·밀린 할 일·저장소에서 빠지고 달력에는 남음, 되돌리기, 같은 이름 안내');
+
+      // 다시 꺼내기 → 그 카테고리 하위 목록 맨 아래로, 홈에 다시 보임
+      await openSubcats();
+      await page.getByRole('button', { name: /보관한 하위카테고리 1개/ }).click();
+      await page.getByRole('button', { name: '1학기 다시 꺼내기' }).click();
+      await wrote(w => w.startsWith('PATCH subcategories') && w.includes('s-1') && w.includes('"archived_at":null') && w.includes('"sort_order":2'), '다시 꺼내기');
+      await page.getByRole('button', { name: '1학기 보관' }).waitFor({ timeout: 3000 });
+      if (await page.getByRole('button', { name: /보관한 하위카테고리/ }).count()) throw new Error('다 꺼냈는데 보관한 하위카테고리 칸이 남아 있음');
+      await nav('홈');
+      await main.getByText('기말 과제 내기').waitFor({ timeout: 5000 });
+      console.log('✅ 하위카테고리 다시 꺼내기: 하위 목록 맨 아래로 돌아오고 홈에 다시 보임');
+    } catch (e) {
+      fail(`하위카테고리 보관 (${e.message})`);
+    }
+    if (errors.length) fail(`하위카테고리 보관 화면에서 오류: ${errors.join(' / ')}`);
+    await context.close();
+  }
+
   await browser.close();
 } finally {
   server.kill();

@@ -1,4 +1,6 @@
-import { categoryChoices, isArchivedCategory } from '../lib/categoryArchive';
+import { archivedSubcategoryNamed, categoryChoices, isArchivedCategory, isArchivedSubcategory, subcategoryChoices } from '../lib/categoryArchive';
+import { showToast } from '../lib/toast';
+import { withTopicParticle } from '../lib/josa';
 import { useState } from 'react';
 import { X, Plus, Trash2, Clock, Flag, Check } from 'lucide-react';
 import type { Todo } from '../types';
@@ -65,7 +67,8 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
   const scopeFromDate = scope === 'following' ? (todo?.date ?? null) : null;
   const followingCount = todo?.date ? seriesItems.filter(t => t.date && t.date >= todo.date!).length : seriesItems.length;
   const canSave = !!title.trim() && !saving && (!repeating || repeatDates.length > 0) && isValidTimeRange(startTime, endTime);
-  const categorySubcats = categoryId ? subcategories.filter(s => s.categoryId === categoryId) : [];
+  // 보관한 하위카테고리는 빼되, 이 할 일이 이미 거기 있으면 보여줌 (모르는 사이에 분류가 풀리지 않게)
+  const categorySubcats = subcategoryChoices(subcategories, categoryId, todo?.subcategoryId);
 
   function selectCategory(id: string | null) {
     setCategoryId(id);
@@ -76,6 +79,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
   async function handleCreateSubcategory() {
     const name = newSubcatName.trim();
     if (!name || !categoryId) return;
+    if (archivedSubcategoryNamed(subcategories, categoryId, name)) { showToast(`${withTopicParticle(`'${name}'`)} 보관한 하위카테고리에 있어요. 카테고리 관리에서 다시 꺼내 쓸 수 있어요`, 'info', 5000); return; }
     await addSubcategory(categoryId, name);
     // 방금 만든 하위카테고리를 곧바로 선택 (subcategories 갱신 후 이름으로 찾음)
     setNewSubcatName('');
@@ -295,6 +299,7 @@ export default function TodoModal({ todo, defaultDate, defaultTime, defaultCateg
                     }`}
                   >
                     {sc.name}
+                    {isArchivedSubcategory(sc) && <span className="ml-1 text-10px font-normal opacity-75">보관됨</span>}
                   </button>
                 ))}
                 {addingSubcat ? (

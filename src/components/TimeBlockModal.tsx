@@ -53,7 +53,7 @@ const inputCls = 'w-full px-3 py-2.5 rounded-lg bg-white dark:bg-gray-800/60 bor
 export default function TimeBlockModal({ block, draft, onClose }: Props) {
   useEscapeKey(onClose);
   const {
-    todos, categories, activeCategories, subcategories, timeblocks, addTodo, addTimeBlock, updateTimeBlock, deleteTimeBlock, setCurrentScreen,
+    todos, categories, activeCategories, activeSubcategories, timeblocks, addTodo, addTimeBlock, updateTimeBlock, deleteTimeBlock, setCurrentScreen,
     addTimeBlockSeries, updateTimeBlockSeries, deleteTimeBlockSeries,
   } = useApp();
   const push = usePushNotifications();
@@ -74,7 +74,7 @@ export default function TimeBlockModal({ block, draft, onClose }: Props) {
   const [addToList, setAddToList] = useState(() => !isEdit && readAddToListPref());
   const [listCategoryId, setListCategoryId] = useState<string | null>(null);
   const [listSubcategoryId, setListSubcategoryId] = useState<string | null>(null);
-  const listSubcats = listCategoryId ? subcategories.filter(sc => sc.categoryId === listCategoryId) : [];
+  const listSubcats = listCategoryId ? activeSubcategories.filter(sc => sc.categoryId === listCategoryId) : []; // 보관한 하위카테고리는 고르는 칸에서 뺌
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 

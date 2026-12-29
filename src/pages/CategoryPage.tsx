@@ -13,19 +13,20 @@ import { showToast } from '../lib/toast';
 import { useApp } from '../context/AppContext';
 import type { Category, Subcategory } from '../types';
 import { LIMITS } from '../lib/limits';
-import { categoryTodoCounts, sortArchived } from '../lib/categoryArchive';
+import { categoryTodoCounts, isArchivedSubcategory, sortArchived, subcategoryTodoCounts } from '../lib/categoryArchive';
 import { withObjectParticle, withTopicParticle } from '../lib/josa';
 
 // 하위카테고리 한 줄: 드래그로 순서를 바꿀 수 있음
 function SortableSubcategoryRow({
-  sc, editing, editName, editNotes, confirmDelete,
-  onStartEdit, onEditName, onEditNotes, onSaveEdit, onCancelEdit, onDelete, onCancelDelete,
+  sc, editing, editName, editNotes, confirmDelete, confirmArchive,
+  onStartEdit, onEditName, onEditNotes, onSaveEdit, onCancelEdit, onDelete, onCancelDelete, onArchive, onCancelArchive,
 }: {
   sc: Subcategory;
   editing: boolean;
   editName: string;
   editNotes: string;
   confirmDelete: boolean;
+  confirmArchive: boolean;
   onStartEdit: () => void;
   onEditName: (v: string) => void;
   onEditNotes: (v: string) => void;
@@ -33,9 +34,11 @@ function SortableSubcategoryRow({
   onCancelEdit: () => void;
   onDelete: () => void;
   onCancelDelete: () => void;
+  onArchive: () => void;
+  onCancelArchive: () => void;
 }) {
   const { todos } = useApp();
-  const todoCount = todos.filter(t => t.subcategoryId === sc.id).length;
+  const { total: todoCount, unfinished: unfinishedCount } = subcategoryTodoCounts(todos, sc.id);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sc.id });
   const style = { transform: CSS.Transform.toString(transform), transition };
 
@@ -78,7 +81,18 @@ function SortableSubcategoryRow({
         className="text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
         <Edit2 size={12} />
       </button>
-      {confirmDelete ? (
+      {confirmArchive ? (
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <button onClick={onCancelArchive} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
+          <button onClick={onArchive} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 font-medium">보관</button>
+        </div>
+      ) : !confirmDelete && (
+        <button onClick={onArchive} aria-label={`${sc.name} 보관`} title="보관하기 (끝난 하위카테고리)"
+          className="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
+          <PackageCheck size={12} />
+        </button>
+      )}
+      {confirmArchive ? null : confirmDelete ? (
         <div className="flex items-center gap-1 flex-shrink-0">
           <button onClick={onCancelDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
           <button onClick={onDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-red-500 text-white font-medium">삭제</button>
@@ -92,17 +106,74 @@ function SortableSubcategoryRow({
     </div>
     {confirmDelete && (
       <p role="alert" className="pb-1.5 text-xs leading-relaxed text-red-600 dark:text-red-400">
-        {todoCount > 0 ? `할 일 ${todoCount}개는 지워지지 않고 하위 분류만 풀려요. ` : ''}지우면 되돌릴 수 없어요.
+        {subcategoryDeleteWarning(todoCount)}
+      </p>
+    )}
+    {confirmArchive && (
+      <p role="status" className="pb-1.5 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+        {archiveNote(todoCount, unfinishedCount)}
       </p>
     )}
     </div>
   );
 }
 
+function subcategoryDeleteWarning(todoCount: number): string {
+  return `${todoCount > 0 ? `할 일 ${todoCount}개는 지워지지 않고 하위 분류만 풀려요. ` : ''}지우면 되돌릴 수 없어요.`;
+}
+
+// 보관한 하위카테고리 한 줄: 다시 꺼내기, 완전히 지우기
+function ArchivedSubcategoryRow({ sc, confirmDelete, onRestore, onDelete, onCancelDelete }: {
+  sc: Subcategory;
+  confirmDelete: boolean;
+  onRestore: () => void;
+  onDelete: () => void;
+  onCancelDelete: () => void;
+}) {
+  const { todos } = useApp();
+  const { total } = subcategoryTodoCounts(todos, sc.id);
+  const date = sc.archivedAt ? archivedDateLabel(sc.archivedAt) : '';
+  return (
+    <div>
+      <div className="flex items-center gap-2 py-1">
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm text-gray-500 dark:text-gray-400 truncate">{sc.name}</span>
+          <span className="block text-11px text-gray-500 dark:text-gray-400">할 일 {total}개{date && ` · ${date} 보관`}</span>
+        </span>
+        {confirmDelete ? (
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <button onClick={onCancelDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">취소</button>
+            <button onClick={onDelete} className="text-10px px-1.5 py-1 touch:text-13px touch:px-3 touch:py-2.5 rounded-md bg-red-500 text-white font-medium">삭제</button>
+          </div>
+        ) : (
+          <>
+            <button onClick={onRestore} aria-label={`${sc.name} 다시 꺼내기`}
+              className="flex items-center gap-1 text-11px font-medium px-2 py-1 touch:text-13px touch:px-2.5 touch:py-2 rounded-md border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-leaf-500 hover:text-leaf-600 dark:hover:text-leaf-400 transition-colors flex-shrink-0">
+              <PackageOpen size={12} />
+              다시 꺼내기
+            </button>
+            <button onClick={onDelete} aria-label={`${sc.name} 삭제`}
+              className="text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors p-1 touch:p-3 touch:-m-1 flex-shrink-0">
+              <Trash2 size={12} />
+            </button>
+          </>
+        )}
+      </div>
+      {confirmDelete && (
+        <p role="alert" className="pb-1.5 text-xs leading-relaxed text-red-600 dark:text-red-400">{subcategoryDeleteWarning(total)}</p>
+      )}
+    </div>
+  );
+}
+
 // 카테고리 하나의 하위카테고리 목록을 이름/메모 변경·삭제·추가·순서 변경(드래그)할 수 있게 관리.
 function SubcategoryManager({ categoryId }: { categoryId: string }) {
-  const { subcategories, addSubcategory, updateSubcategory, deleteSubcategory, reorderSubcategories } = useApp();
-  const list = subcategories.filter(s => s.categoryId === categoryId);
+  const { subcategories, addSubcategory, updateSubcategory, deleteSubcategory, reorderSubcategories, archiveSubcategory, unarchiveSubcategory } = useApp();
+  const ofCategory = subcategories.filter(s => s.categoryId === categoryId);
+  const list = ofCategory.filter(s => !isArchivedSubcategory(s));
+  const archived = sortArchived(ofCategory);
+  const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -115,12 +186,41 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
   );
 
-  function startEdit(sc: Subcategory) { setEditingId(sc.id); setEditName(sc.name); setEditNotes(sc.notes ?? ''); setConfirmDeleteId(null); }
+  function startEdit(sc: Subcategory) { setEditingId(sc.id); setEditName(sc.name); setEditNotes(sc.notes ?? ''); setConfirmDeleteId(null); setConfirmArchiveId(null); }
   // 같은 카테고리 안에 같은 이름이 또 생기면 목록에서 구분할 수 없으므로 막음
   function nameTaken(name: string, exceptId?: string) {
-    const taken = subcategories.some(s => s.categoryId === categoryId && s.id !== exceptId && s.name.trim() === name);
-    if (taken) showToast(`'${name}' 하위카테고리가 이미 있어요`, 'info');
-    return taken;
+    const same = ofCategory.find(s => s.id !== exceptId && s.name.trim() === name);
+    if (same) {
+      showToast(same.archivedAt
+        ? `${withTopicParticle(`'${name}'`)} 보관한 하위카테고리에 있어요. 아래 보관한 하위카테고리에서 다시 꺼내 쓸 수 있어요`
+        : `'${name}' 하위카테고리가 이미 있어요`, 'info', same.archivedAt ? 5000 : undefined);
+    }
+    return !!same;
+  }
+  async function handleArchive(sc: Subcategory) {
+    if (confirmArchiveId !== sc.id) { setConfirmArchiveId(sc.id); setConfirmDeleteId(null); setEditingId(null); return; }
+    setConfirmArchiveId(null);
+    try {
+      await archiveSubcategory(sc.id);
+    } catch {
+      return; // 저장 실패 알림은 이미 뜸
+    }
+    showToast(`${withObjectParticle(sc.name)} 보관했어요`, 'success', 5000, {
+      label: '되돌리기',
+      onClick: () => { unarchiveSubcategory(sc.id, { keepOrder: true }).catch(() => {}); },
+    });
+  }
+  async function handleRestore(sc: Subcategory) {
+    try {
+      await unarchiveSubcategory(sc.id);
+    } catch {
+      return;
+    }
+    showToast(`${withObjectParticle(sc.name)} 다시 꺼냈어요`, 'success');
+  }
+  function handleDeleteClick(id: string) {
+    if (confirmDeleteId === id) { deleteSubcategory(id); setConfirmDeleteId(null); }
+    else { setConfirmDeleteId(id); setConfirmArchiveId(null); }
   }
   async function saveEdit() {
     const name = editName.trim();
@@ -160,13 +260,16 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
               editName={editName}
               editNotes={editNotes}
               confirmDelete={confirmDeleteId === sc.id}
+              confirmArchive={confirmArchiveId === sc.id}
               onStartEdit={() => startEdit(sc)}
               onEditName={setEditName}
               onEditNotes={setEditNotes}
               onSaveEdit={saveEdit}
               onCancelEdit={() => setEditingId(null)}
-              onDelete={() => { if (confirmDeleteId === sc.id) { deleteSubcategory(sc.id); setConfirmDeleteId(null); } else setConfirmDeleteId(sc.id); }}
+              onDelete={() => handleDeleteClick(sc.id)}
               onCancelDelete={() => setConfirmDeleteId(null)}
+              onArchive={() => handleArchive(sc)}
+              onCancelArchive={() => setConfirmArchiveId(null)}
             />
           ))}
         </SortableContext>
@@ -192,6 +295,28 @@ function SubcategoryManager({ categoryId }: { categoryId: string }) {
           <Plus size={12} />
           하위카테고리 추가
         </button>
+      )}
+      {archived.length > 0 && (
+        <div className="pt-2">
+          <button onClick={() => setShowArchived(v => !v)} aria-expanded={showArchived} aria-controls={`archived-subcats-${categoryId}`}
+            className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors py-0.5 touch:py-2">
+            <PackageCheck size={12} />
+            보관한 하위카테고리 {archived.length}개
+            {showArchived ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          </button>
+          {showArchived && (
+            <div id={`archived-subcats-${categoryId}`} className="mt-1 space-y-1">
+              {archived.map(sc => (
+                <ArchivedSubcategoryRow key={sc.id} sc={sc}
+                  confirmDelete={confirmDeleteId === sc.id}
+                  onRestore={() => handleRestore(sc)}
+                  onDelete={() => handleDeleteClick(sc.id)}
+                  onCancelDelete={() => setConfirmDeleteId(null)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
@@ -234,8 +359,8 @@ function deleteCategoryWarning(subcatCount: number, todoCount: number): string {
   return `${parts.join('. ')}. 되돌릴 수 없어요.`;
 }
 
-// 보관하면 무슨 일이 생기는지 (할 일은 그대로, 끝내지 않은 할 일은 홈과 밀린 할 일에서 빠짐)
-function archiveCategoryNote(total: number, unfinished: number): string {
+// 보관하면 무슨 일이 생기는지 (할 일은 그대로, 끝내지 않은 할 일은 홈과 밀린 할 일에서 빠짐). 카테고리·하위카테고리 공통
+function archiveNote(total: number, unfinished: number): string {
   const keep = total > 0
     ? `할 일 ${total}개는 지워지지 않고, 다시 꺼내면 그대로 돌아와요.`
     : '다시 꺼내면 그대로 돌아와요.';
@@ -252,7 +377,8 @@ function SortableCategoryItem({
   const { total: todoCount, unfinished: unfinishedCount } = categoryTodoCounts(todos, cat.id);
   const style = { transform: CSS.Transform.toString(transform), transition };
   const [showSubcats, setShowSubcats] = useState(false);
-  const subcatCount = subcategories.filter(s => s.categoryId === cat.id).length;
+  const subcatCount = subcategories.filter(s => s.categoryId === cat.id).length; // 지울 때 함께 지워지는 수 (보관한 것 포함)
+  const activeSubcatCount = subcategories.filter(s => s.categoryId === cat.id && !isArchivedSubcategory(s)).length;
 
   return (
     <div
@@ -311,7 +437,7 @@ function SortableCategoryItem({
             title="하위카테고리 관리"
             className="flex items-center gap-0.5 text-gray-500 dark:text-gray-400 hover:text-leaf-500 transition-colors p-1 touch:py-3 touch:px-2 touch:-m-1">
             <Layers size={13} />
-            {subcatCount > 0 && <span className="text-10px font-semibold">{subcatCount}</span>}
+            {activeSubcatCount > 0 && <span className="text-10px font-semibold">{activeSubcatCount}</span>}
             {showSubcats ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
           <button onClick={() => { onStartEdit(cat.id); onCancelDelete(); onCancelArchive(); }} aria-label={`${cat.name} 편집`}
@@ -354,7 +480,7 @@ function SortableCategoryItem({
     )}
     {confirmArchiveId === cat.id && editingId !== cat.id && (
       <p role="status" className="px-4 pb-3 -mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-        {archiveCategoryNote(todoCount, unfinishedCount)}
+        {archiveNote(todoCount, unfinishedCount)}
       </p>
     )}
     {showSubcats && editingId !== cat.id && <SubcategoryManager categoryId={cat.id} />}
