@@ -134,7 +134,8 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
     const p = dday.plan;
     if (p) {
       const catOk = !!p.categoryId && categories.some(c => c.id === p.categoryId);
-      const subOk = catOk && !!p.subcategoryId && subcategories.some(s => s.id === p.subcategoryId && s.categoryId === p.categoryId);
+      // 보관한 하위카테고리는 새로 나눌 할 일의 자리로 쓰지 않음 (나눠도 홈·저장소에 안 보이므로)
+      const subOk = catOk && !!p.subcategoryId && subcategories.some(s => s.id === p.subcategoryId && s.categoryId === p.categoryId && !isArchivedSubcategory(s));
       return { ...DEFAULT_PLAN, ...p, categoryId: catOk ? p.categoryId : null, subcategoryId: subOk ? p.subcategoryId : null };
     }
     const sub = guessSubcategory(dday.title, subcategories.filter(s => !isArchivedSubcategory(s))); // 보관한 하위카테고리로는 짐작하지 않음
@@ -166,10 +167,14 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
     const range = addRange;
     setBusy(true);
     try {
+      // 이 화면을 연 뒤에 그 하위카테고리를 보관했으면 하위카테고리 없이 넣음 (보관한 곳에 넣으면 홈·저장소에 안 보임)
+      const subArchived = !!plan.subcategoryId && isArchivedSubcategory(subcategories.find(s => s.id === plan.subcategoryId));
+      const usedPlan = subArchived ? { ...plan, subcategoryId: null } : plan;
       const created = await addPlanTodos(dday.id, lines.map((title, i) => ({ title, date: addResult.dates[i] })),
-        { categoryId: plan.categoryId, subcategoryId: plan.subcategoryId });
+        { categoryId: usedPlan.categoryId, subcategoryId: usedPlan.subcategoryId });
       if (!created) return;
-      updateDDay(dday.id, { plan });
+      if (subArchived) setPlan(usedPlan);
+      updateDDay(dday.id, { plan: usedPlan });
       setText('');
       if (!desktop) setComposerOpen(false);
       const ids = created.map(t => t.id);
@@ -556,7 +561,7 @@ function ResultLine({ result, days, restDays, maxPerDay, count }: {
 // 나눈 할 일을 넣을 카테고리 · 하위 카테고리
 function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: DDayPlan) => void }) {
   const { categories, subcategories, addSubcategory } = useApp();
-  const subs = subcategoryChoices(subcategories, plan.categoryId, plan.subcategoryId);
+  const subs = subcategoryChoices(subcategories, plan.categoryId);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -607,10 +612,7 @@ function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
           <div className="flex flex-wrap gap-1.5">
             <button onClick={() => onChange({ ...plan, subcategoryId: null })} className={chip(plan.subcategoryId === null)}>없음</button>
             {subs.map(s => (
-              <button key={s.id} onClick={() => onChange({ ...plan, subcategoryId: s.id })} className={`${chip(plan.subcategoryId === s.id)} inline-flex items-center gap-1.5`}>
-                {s.name}
-                {isArchivedSubcategory(s) && <span className="text-10px font-normal opacity-75">보관됨</span>}
-              </button>
+              <button key={s.id} onClick={() => onChange({ ...plan, subcategoryId: s.id })} className={chip(plan.subcategoryId === s.id)}>{s.name}</button>
             ))}
             {adding ? (
               <span className="inline-flex items-center gap-1">
