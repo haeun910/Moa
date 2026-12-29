@@ -22,6 +22,11 @@ insert into public.todos (id, user_id, title, sort_order) values
   ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-00000000000b', 'B 할 일 2', 1);
 insert into public.note_folders (id, user_id, name) values
   ('00000000-0000-0000-0000-0000000000bf', '00000000-0000-0000-0000-00000000000b', 'B 폴더');
+-- 하위카테고리: B 것 하나, A 것 하나 (030 보관 테스트용)
+insert into public.subcategories (user_id, category_id, name)
+  select distinct on (user_id) user_id, id, '하위 ' || substr(user_id::text, 36, 1) from public.categories
+  where user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')
+  order by user_id, sort_order;
 
 -- ── 여기부터 A로 로그인한 상태 ──
 set role authenticated;
@@ -40,6 +45,14 @@ do $$ begin
   assert found, 'A는 자기 카테고리를 보관할 수 있어야 함';
   update public.categories set archived_at = null where user_id = '00000000-0000-0000-0000-00000000000a';
   assert (select count(*) from public.categories where archived_at is not null) = 0, '다시 꺼내면 보관 표시가 지워져야 함';
+  -- 하위카테고리 보관하기·다시 꺼내기도 내 것에만 (030)
+  update public.subcategories set archived_at = now() where user_id = '00000000-0000-0000-0000-00000000000b';
+  assert not found, 'A가 B의 하위카테고리를 보관할 수 있으면 안 됨';
+  assert (select count(*) from public.subcategories where archived_at is not null) = 0, '새 하위카테고리는 보관 안 된 상태 (030)';
+  update public.subcategories set archived_at = now() where user_id = '00000000-0000-0000-0000-00000000000a';
+  assert found, 'A는 자기 하위카테고리를 보관할 수 있어야 함';
+  update public.subcategories set archived_at = null where user_id = '00000000-0000-0000-0000-00000000000a';
+  assert (select count(*) from public.subcategories where archived_at is not null) = 0, '하위카테고리를 다시 꺼내면 보관 표시가 지워져야 함';
 end $$;
 
 -- 2) 남의 카테고리 / 할 일 / 폴더에 연결 금지

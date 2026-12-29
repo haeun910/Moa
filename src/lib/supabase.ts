@@ -86,6 +86,7 @@ export interface DbSubcategory {
   notes: string | null;
   sort_order: number;
   created_at: string;
+  archived_at?: string | null; // 030 전 DB에는 없음
 }
 
 export interface DbTodo {

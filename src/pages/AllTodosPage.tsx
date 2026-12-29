@@ -300,7 +300,7 @@ function ListDisplayBadges({ settings }: { settings: Pick<Settings, 'listSortBy'
 }
 
 export default function AllTodosPage() {
-  const { activeTodos: allTodos, categories, activeCategories, subcategories, settings, addTodo, updateTodo, reorderTodos, setCurrentScreen } = useApp(); // 저장소에는 끝난(보관한) 카테고리를 보이지 않음
+  const { activeTodos: allTodos, categories, activeCategories, subcategories, activeSubcategories, settings, addTodo, updateTodo, reorderTodos, setCurrentScreen } = useApp(); // 저장소에는 끝난(보관한) 카테고리를 보이지 않음
   const todayStr = format(new Date(), 'yyyy-MM-dd');
 
   // 저장소 = 날짜 없이 보관 중인 할 일만 (날짜가 정해지면 저장소에서는 사라져야 함)
@@ -395,7 +395,7 @@ export default function AllTodosPage() {
 
   // ── 그룹 구성 헬퍼 ──────────────────────────────────────────
   function subcatGroupsOf(catId: string) {
-    return subcategories
+    return activeSubcategories // 보관한 하위카테고리는 저장소에 묶음도 빈 칩도 안 보임
       .filter(sc => sc.categoryId === catId)
       .map(sc => ({
         subcat: sc,

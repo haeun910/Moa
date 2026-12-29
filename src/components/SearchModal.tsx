@@ -80,7 +80,7 @@ export default function SearchHost() {
 }
 
 function SearchPanel({ query, setQuery, onPick }: { query: string; setQuery: (q: string) => void; onPick: (hit: Hit) => void }) {
-  const { todos, schedules, ddays, monthlyGoals, notes, categories, noteFolders, settings, setCurrentScreen } = useApp();
+  const { todos, schedules, ddays, monthlyGoals, notes, categories, subcategories, noteFolders, settings, setCurrentScreen } = useApp();
   useEscapeKey(closeSearch);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -139,6 +139,8 @@ function SearchPanel({ query, setQuery, onPick }: { query: string; setQuery: (q:
 
   const renderTodo = (t: Todo, i: number) => {
     const cat = category(t.categoryId);
+    // 보관한 카테고리, 또는 보관한 하위카테고리의 할 일 (030)
+    const archived = !!cat?.archivedAt || (!!t.subcategoryId && !!subcategories.find(s => s.id === t.subcategoryId)?.archivedAt);
     const notesHit = !matches(t.title, q) && t.notes ? snippet(t.notes, query, 24) : null;
     return (
       <>
@@ -158,7 +160,7 @@ function SearchPanel({ query, setQuery, onPick }: { query: string; setQuery: (q:
             ) : (
               <span className="inline-flex items-center gap-0.5"><Archive size={10} />저장소</span>
             )}
-            {cat && <><span className="text-gray-300 dark:text-gray-600">·</span><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: cat.color }} />{cat.name}{cat.archivedAt && <span className="text-gray-500 dark:text-gray-400">(보관됨)</span>}</>}
+            {cat && <><span className="text-gray-300 dark:text-gray-600">·</span><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: cat.color }} />{cat.name}{archived && <span className="text-gray-500 dark:text-gray-400">(보관됨)</span>}</>}
             {t.seriesId && <><span className="text-gray-300 dark:text-gray-600">·</span><Repeat size={10} /></>}
             {t.skipped && <><span className="text-gray-300 dark:text-gray-600">·</span>안 함</>}
           </span>

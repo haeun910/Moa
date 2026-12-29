@@ -22,7 +22,7 @@ import { consumeEcho, onOwnDelete } from '../lib/writeTracker';
 import { forgetRows, isKnownRow, rememberRows } from '../lib/rowSignature';
 import { DAY_MINUTES, SNAP_MINUTES, applySeriesUpdate, formatMinutes, getBlockSpan, parseMinutes, spanMinutes, spanToRange } from '../lib/timebox';
 import { applyFontScale } from '../lib/fontScale';
-import { archivedCategoryIds, isArchivedCategory, withoutArchivedTodos } from '../lib/categoryArchive';
+import { archivedCategoryIds, archivedSubcategoryIds, isArchivedCategory, isArchivedSubcategory, withoutArchivedTodos } from '../lib/categoryArchive';
 import type { Todo, Category, Subcategory, Note, NoteFolder, Settings, Screen, MonthlyGoal, DDay, DDayPlan, ScheduleItem, TimeBlock, Notice, OptionalFeature } from '../types';
 import { OPTIONAL_FEATURES } from '../types';
 
@@ -53,7 +53,7 @@ function toCategory(c: DbCategory): Category {
 }
 
 function toSubcategory(s: DbSubcategory): Subcategory {
-  return { id: s.id, categoryId: s.category_id, name: s.name, notes: s.notes };
+  return { id: s.id, categoryId: s.category_id, name: s.name, notes: s.notes, archivedAt: s.archived_at ?? null };
 }
 
 function toNote(n: DbNote): Note {
@@ -129,9 +129,10 @@ interface AppContextType {
   todos: Todo[];
   categories: Category[]; // 보관한 카테고리까지 전부 (이름·색을 찾을 때). 고르는 칸·목록에는 activeCategories
   activeCategories: Category[]; // 쓰는 중인 카테고리 (보관한 것 뺌)
-  activeTodos: Todo[]; // 보관한 카테고리의 할 일을 뺀 목록: 홈·오늘·밀린 할 일·저장소처럼 앞으로 챙길 것을 보여주는 곳에서 씀 (달력·검색·통계는 todos)
+  activeTodos: Todo[]; // 보관한 카테고리·하위카테고리의 할 일을 뺀 목록: 홈·오늘·밀린 할 일·저장소처럼 앞으로 챙길 것을 보여주는 곳에서 씀 (달력·검색·통계는 todos)
   archivedCategoryIds: ReadonlySet<string>;
-  subcategories: Subcategory[];
+  subcategories: Subcategory[]; // 보관한 하위카테고리까지 전부 (이름을 찾을 때). 고르는 칸·목록에는 activeSubcategories
+  activeSubcategories: Subcategory[]; // 쓰는 중인 하위카테고리 (보관한 것 뺌)
   notes: Note[];
   noteFolders: NoteFolder[];
   settings: Settings;
@@ -173,6 +174,8 @@ interface AppContextType {
   addSubcategory: (categoryId: string, name: string) => Promise<void>;
   updateSubcategory: (id: string, updates: { name?: string; notes?: string | null }) => Promise<void>;
   deleteSubcategory: (id: string) => Promise<void>;
+  archiveSubcategory: (id: string) => Promise<void>;
+  unarchiveSubcategory: (id: string, opts?: { keepOrder?: boolean }) => Promise<void>; // keepOrder: 방금 한 보관을 되돌릴 때 원래 자리 그대로
   reorderSubcategories: (orderedIds: string[]) => Promise<void>;
   // 만든 메모를 돌려줌 (메모 편집기에서 새 메모를 만든 뒤 이어서 자동 저장하려면 id가 필요)
   addNote: (title: string, content: string, folderId?: string | null) => Promise<Note | undefined>;
@@ -364,7 +367,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const shownDDays = useMemo(() => pendingDeleteIds.size ? ddays.filter(d => !pendingDeleteIds.has(d.id)) : ddays, [ddays, pendingDeleteIds]);
   const activeCategories = useMemo(() => categories.filter(c => !isArchivedCategory(c)), [categories]);
   const archivedIds = useMemo(() => archivedCategoryIds(categories), [categories]);
-  const activeTodos = useMemo(() => withoutArchivedTodos(shownTodos, archivedIds), [shownTodos, archivedIds]);
+  const activeSubcategories = useMemo(() => subcategories.filter(s => !isArchivedSubcategory(s)), [subcategories]);
+  const archivedSubIds = useMemo(() => archivedSubcategoryIds(subcategories), [subcategories]);
+  const activeTodos = useMemo(() => withoutArchivedTodos(shownTodos, archivedIds, archivedSubIds), [shownTodos, archivedIds, archivedSubIds]);
   const shownGoals = useMemo(() => pendingDeleteIds.size ? monthlyGoals.filter(g => !pendingDeleteIds.has(g.id)) : monthlyGoals, [monthlyGoals, pendingDeleteIds]);
 
   // ── 서버에서 다시 불러오기 (여러 기기 동기화 / 저장 실패 시 원상복구에 공통 사용) ──
@@ -1059,6 +1064,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await db.deleteSubcategory(id);
   }, []);
 
+  const archiveSubcategory = useCallback(async (id: string) => {
+    const archivedAt = new Date().toISOString();
+    setSubcategories(prev => prev.map(s => s.id === id ? { ...s, archivedAt } : s));
+    await db.updateSubcategory(id, { archived_at: archivedAt });
+  }, []);
+
+  const unarchiveSubcategory = useCallback(async (id: string, opts?: { keepOrder?: boolean }) => {
+    if (opts?.keepOrder) {
+      setSubcategories(prev => prev.map(s => s.id === id ? { ...s, archivedAt: null } : s));
+      await db.updateSubcategory(id, { archived_at: null });
+      return;
+    }
+    // 그 카테고리의 하위카테고리 목록 맨 아래로 (순서 값은 0부터 개수-1까지라 개수면 충분)
+    const target = subcategories.find(s => s.id === id);
+    if (!target) return;
+    const sortOrder = subcategories.filter(s => s.categoryId === target.categoryId).length;
+    setSubcategories(prev => [...prev.filter(s => s.id !== id), { ...target, archivedAt: null }]);
+    await db.updateSubcategory(id, { archived_at: null, sort_order: sortOrder });
+  }, [subcategories]);
+
   const reorderSubcategories = useCallback(async (orderedIds: string[]) => {
     setSubcategories(prev => {
       const map = new Map(prev.map(s => [s.id, s]));
@@ -1440,7 +1465,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      todos: shownTodos, categories, activeCategories, archivedCategoryIds: archivedIds, activeTodos, subcategories, notes, noteFolders, settings, monthlyGoals: shownGoals, ddays: shownDDays, schedules: shownSchedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
+      todos: shownTodos, categories, activeCategories, archivedCategoryIds: archivedIds, activeTodos, subcategories, activeSubcategories, notes, noteFolders, settings, monthlyGoals: shownGoals, ddays: shownDDays, schedules: shownSchedules, timeblocks, notices, isAdmin, currentScreen, selectedDate, dataLoading,
       loadError, retryLoad, reloadAll: resyncAll,
       addTodo: guard(addTodo, T, true),
       addTodoSeries: guard(addTodoSeries, T, true),
@@ -1462,6 +1487,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addSubcategory: guard(addSubcategory, ['subcategories'], true),
       updateSubcategory: guard(updateSubcategory, ['subcategories']),
       deleteSubcategory: guard(deleteSubcategory, ['subcategories', 'todos']),
+      archiveSubcategory: guard(archiveSubcategory, ['subcategories'], true),
+      unarchiveSubcategory: guard(unarchiveSubcategory, ['subcategories'], true),
       reorderSubcategories: guard(reorderSubcategories, ['subcategories']),
       addNote: guard(addNote, ['notes'], true),
       // 메모 수정 실패는 편집기가 알아야 함: 저장된 줄 알고 이 기기에 적어 둔 마지막 글을 지우면 안 됨

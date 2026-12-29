@@ -183,7 +183,7 @@ function MiniToasts() {
 }
 
 function QuickAdd({ date, onAdd }: { date: string; onAdd: ReturnType<typeof useApp>['addTodo'] }) {
-  const { activeCategories: categories, subcategories } = useApp(); // 보관한 카테고리는 고르는 칸에서 뺌
+  const { activeCategories: categories, activeSubcategories: subcategories } = useApp(); // 보관한 카테고리·하위카테고리는 고르는 칸에서 뺌
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(() => {

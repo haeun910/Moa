@@ -1,4 +1,4 @@
-import { categoryChoices, isArchivedCategory } from '../lib/categoryArchive';
+import { archivedSubcategoryNamed, categoryChoices, isArchivedCategory, isArchivedSubcategory, subcategoryChoices } from '../lib/categoryArchive';
 import { useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import { ChevronLeft, ChevronDown, Flag, Plus, Pencil, CalendarDays, Shuffle, Check, AlertCircle, Trash2, Milestone } from 'lucide-react';
@@ -11,6 +11,7 @@ import HelpTip from '../components/HelpTip';
 import { GUIDES } from '../data/guides';
 import { LIMITS } from '../lib/limits';
 import { showToast } from '../lib/toast';
+import { withTopicParticle } from '../lib/josa';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { planTarget, setPlanDday } from '../lib/planNav';
 import {
@@ -136,7 +137,7 @@ function PlanView({ dday, onEditDday }: { dday: DDay; onEditDday: () => void }) 
       const subOk = catOk && !!p.subcategoryId && subcategories.some(s => s.id === p.subcategoryId && s.categoryId === p.categoryId);
       return { ...DEFAULT_PLAN, ...p, categoryId: catOk ? p.categoryId : null, subcategoryId: subOk ? p.subcategoryId : null };
     }
-    const sub = guessSubcategory(dday.title, subcategories);
+    const sub = guessSubcategory(dday.title, subcategories.filter(s => !isArchivedSubcategory(s))); // 보관한 하위카테고리로는 짐작하지 않음
     return { ...DEFAULT_PLAN, categoryId: sub?.categoryId ?? null, subcategoryId: sub?.id ?? null };
   });
   const [text, setText] = useState('');
@@ -555,7 +556,7 @@ function ResultLine({ result, days, restDays, maxPerDay, count }: {
 // 나눈 할 일을 넣을 카테고리 · 하위 카테고리
 function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: DDayPlan) => void }) {
   const { categories, subcategories, addSubcategory } = useApp();
-  const subs = plan.categoryId ? subcategories.filter(s => s.categoryId === plan.categoryId) : [];
+  const subs = subcategoryChoices(subcategories, plan.categoryId, plan.subcategoryId);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -563,7 +564,7 @@ function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
   // 방금 만든 하위 카테고리가 목록에 들어오면 바로 고름
   useEffect(() => {
     if (!pending || !plan.categoryId) return;
-    const made = subcategories.find(s => s.categoryId === plan.categoryId && s.name === pending);
+    const made = subcategories.find(s => s.categoryId === plan.categoryId && s.name === pending && !isArchivedSubcategory(s));
     if (made) {
       onChange({ ...plan, subcategoryId: made.id });
       setPending(null);
@@ -573,6 +574,7 @@ function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
   async function create() {
     const name = newName.trim();
     if (!name || !plan.categoryId) return;
+    if (archivedSubcategoryNamed(subcategories, plan.categoryId, name)) { showToast(`${withTopicParticle(`'${name}'`)} 보관한 하위카테고리에 있어요. 카테고리 관리에서 다시 꺼내 쓸 수 있어요`, 'info', 5000); return; }
     try {
       await addSubcategory(plan.categoryId, name);
       setPending(name);
@@ -605,7 +607,10 @@ function CategoryPicker({ plan, onChange }: { plan: DDayPlan; onChange: (next: D
           <div className="flex flex-wrap gap-1.5">
             <button onClick={() => onChange({ ...plan, subcategoryId: null })} className={chip(plan.subcategoryId === null)}>없음</button>
             {subs.map(s => (
-              <button key={s.id} onClick={() => onChange({ ...plan, subcategoryId: s.id })} className={chip(plan.subcategoryId === s.id)}>{s.name}</button>
+              <button key={s.id} onClick={() => onChange({ ...plan, subcategoryId: s.id })} className={`${chip(plan.subcategoryId === s.id)} inline-flex items-center gap-1.5`}>
+                {s.name}
+                {isArchivedSubcategory(s) && <span className="text-10px font-normal opacity-75">보관됨</span>}
+              </button>
             ))}
             {adding ? (
               <span className="inline-flex items-center gap-1">
